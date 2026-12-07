@@ -37,6 +37,7 @@ import os
 import pathlib
 import subprocess
 import time
+from sessionplatform import procs
 
 # ps reads the same in every environment: the start time in UTC, in C's words
 PS_ENV = {"TZ": "UTC0", "LC_ALL": "C"}
@@ -128,7 +129,7 @@ def started(path, root, run=None):
     if not pid.isdigit() or pid.startswith("0") or pid == "1":
         return None, f"{path} names no bot's pid ({pid or 'nothing'})"
     try:
-        os.kill(int(pid), 0)
+        procs.probe(int(pid))
     except OSError:
         return None, f"{path} is stale: pid {pid} is not running"
     try:

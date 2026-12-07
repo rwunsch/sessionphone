@@ -28,6 +28,7 @@ import os
 import pathlib
 import sys
 import time
+from sessionplatform import procs
 
 STAMP = ".bot"      # no .json suffix: the bot's OUTBOX.glob("*.json") never takes it
 
@@ -124,7 +125,7 @@ def pid_alive(pid: object) -> bool:
     if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
         return False
     try:
-        os.kill(pid, 0)
+        procs.probe(pid)
     except PermissionError:
         return True
     except OSError:

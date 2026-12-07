@@ -36,6 +36,7 @@ import time
 from collections.abc import Callable
 
 from sessionphone.bridge import dc_env
+from sessionplatform import procs
 
 ALERT_FLOOR_S = 3600.0      # a restart loop mails a key at most once an hour
 ALERT_RETRY_S = 300.0       # a refused send is tried again after this
@@ -80,7 +81,7 @@ def pid_alive(pid: object) -> bool:
     if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
         return False
     try:
-        os.kill(pid, 0)
+        procs.probe(pid)
     except PermissionError:
         return True
     except OSError:
