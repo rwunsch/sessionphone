@@ -199,14 +199,25 @@ def test_the_module_runs_with_no_delta_chat_import(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
 
 
-def test_the_restart_advice_leads_with_kickstart_not_install(tmp_path):
+def test_the_restart_advice_leads_with_kickstart_not_install(tmp_path, monkeypatch):
     """do-003 review: a bot `bot install` did not make (the field case runs
     under its own launchd label) gets a SECOND launchd job for the same account
     from a re-run of install. So the refusal names kickstart first, and install
     only for a bot install made; the same rule as `channels seed` (do-002 A1)."""
+    monkeypatch.setattr(jobs, "PLATFORM", "darwin")
     for why in (jobs.check(tmp_path, NAME_JOB),                       # no stamp
                 (stamp(tmp_path, jobs.KEYS - {"chat"}), jobs.check(tmp_path, NAME_JOB))[1]):
         advice = why.split("restart the bot (", 1)[1]
         assert advice.startswith("kickstart its launchd job: `launchctl kickstart -k gui/UID/LABEL`")
         assert advice.index("kickstart") < advice.index("bot install")
         assert "`sessionphone bot install` again only for a bot install made" in advice
+
+
+def test_the_restart_advice_on_linux_names_systemctl_user(tmp_path, monkeypatch):
+    """Off a Mac there is no launchd: the same refusal names the systemd user unit."""
+    monkeypatch.setattr(jobs, "PLATFORM", "linux")
+    advice = jobs.check(tmp_path, NAME_JOB).split("restart the bot (", 1)[1]
+    assert advice.startswith("restart its systemd user unit: `systemctl --user restart UNIT`")
+    assert "launchctl" not in advice
+    assert "`sessionphone bot install` again only for a bot install made" in advice
+    assert jobs.restart_advice("darwin") == jobs.RESTART_MAC

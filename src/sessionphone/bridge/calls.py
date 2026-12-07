@@ -768,8 +768,13 @@ def close_cause(why, misses=None, track_end=None, now=None, bot_ends=False):
 # DC_TTS: server (the URLs above), apple (macOS say, on-device), or auto:
 # the server when it accepts a connection, else apple on a Mac. A bare Mac
 # has no speech server and no ffmpeg; say renders 48 kHz s16 itself.
+# With no say (Linux), apple and the auto fallback speak by a local engine
+# instead: espeak-ng, or piper when DC_PIPER_MODEL names its voice model,
+# whichever is on PATH first. Both write a WAV, which ffmpeg turns into 48 kHz.
 TTS_MODE = (dc_env.env("TTS", "auto") or "auto").strip().lower()
 SAY_BIN = "/usr/bin/say"
+LOCAL_TTS = ("espeak-ng", "piper")
+LOCAL_TTS_FIX = "sudo apt install espeak-ng"
 # >>> first-call-wait: a line, then music, while the speech models download
 FIRST_CALL_WAIT = dc_env.FIRST_CALL_WAIT
 WAIT_MUSIC = dc_env.WAIT_MUSIC
@@ -804,6 +809,62 @@ def apple_pcm48(text, voice=None):
             return np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).copy()
 
 
+def local_tts():
+    """-> (name, path) of the local engine the fallback speaks by, or None.
+    Only where there is no macOS say; piper only with DC_PIPER_MODEL set,
+    since it speaks nothing without a voice model."""
+    if os.path.exists(SAY_BIN):
+        return None
+    for name in LOCAL_TTS:
+        found = shutil.which(name)
+        if found and (name != "piper" or dc_env.env("PIPER_MODEL")):
+            return name, found
+    return None
+
+
+def local_pcm48(text, voice=None):
+    """Text -> int16 mono 48 kHz, by espeak-ng or piper (local_tts()), then
+    ffmpeg. The text goes in on stdin, so a line starting with '-' is spoken.
+    A kokoro id or clone voice means nothing to either; each speaks its own."""
+    import tempfile
+    engine = local_tts()
+    if engine is None:
+        raise RuntimeError(f"no local speech engine: none of {', '.join(LOCAL_TTS)} on PATH "
+                           f"(install: {LOCAL_TTS_FIX})")
+    name, path = engine
+    with tempfile.TemporaryDirectory(prefix="dc-say-") as d:
+        out = os.path.join(d, "line.wav")
+        if name == "piper":
+            cmd = [path, "--model", dc_env.env("PIPER_MODEL"), "--output_file", out]
+        else:
+            cmd = [path, "--stdin", "-w", out]
+        r = subprocess.run(cmd, input=text, capture_output=True, text=True, timeout=60)
+        if r.returncode != 0 or not os.path.exists(out):
+            raise RuntimeError(f"{name} rc={r.returncode}: {(r.stderr or '')[:200]!r}")
+        ff = subprocess.run(
+            [FFMPEG, "-v", "error", "-i", out, "-f", "s16le", "-ac", "1",
+             "-ar", str(OUT_RATE), "pipe:1"], capture_output=True, timeout=60)
+    if ff.returncode != 0:
+        raise RuntimeError(f"ffmpeg rc={ff.returncode}: {ff.stderr[:200]!r}")
+    return np.frombuffer(ff.stdout, dtype=np.int16).copy()
+
+
+def fallback_tts():
+    """-> what the no-server path speaks by: "Apple" (macOS say), the local
+    engine's name, or None for nothing on this host."""
+    if os.path.exists(SAY_BIN):
+        return "Apple"
+    engine = local_tts()
+    return engine[0] if engine else None
+
+
+def fallback_pcm48(text, voice=None):
+    """Text -> int16 mono 48 kHz by macOS say, else the local engine."""
+    if os.path.exists(SAY_BIN):
+        return apple_pcm48(text, voice)
+    return local_pcm48(text, voice)
+
+
 def tts_pcm48(text, voice=None):
     """Text -> int16 mono 48 kHz. `voice` is a clone dir under
     ~/.voicemode/voices on the mlx-audio server, or a kokoro id (af_sky) on
@@ -811,13 +872,14 @@ def tts_pcm48(text, voice=None):
     A proxied voice speaks another agent's words in that agent's voice."""
     server = KOKORO_URL if KOKORO_ID.match(voice or "") else TTS_URL
     if TTS_MODE == "apple":
-        return apple_pcm48(text, voice)
-    if TTS_MODE == "auto" and os.path.exists(SAY_BIN) and not _answers(server):
+        return fallback_pcm48(text, voice)
+    fallback = fallback_tts() if TTS_MODE == "auto" else None
+    if fallback and not _answers(server):
         # Never silently: the caller hears a different voice (a call
         # was greeted in the Apple voice with :8880 stopped).
         log(f"TTS SERVER DOWN: {server} does not answer; "
-            f"speaking in the Apple voice, not {voice or dc_env.VOICE}")
-        return apple_pcm48(text, voice)
+            f"speaking in the {fallback} voice, not {voice or dc_env.VOICE}")
+        return fallback_pcm48(text, voice)
     if KOKORO_ID.match(voice or ""):
         url = KOKORO_URL
         body = {"model": KOKORO_MODEL, "input": text, "voice": voice, "response_format": "wav"}
@@ -2517,9 +2579,15 @@ class CallSession:
     # >>> first-call-wait
     async def _first_call_wait(self):
         """The first call's wait (bridge/firstcall.py): while the stt and tts
-        weights are not cached, a line saying so (macOS say), then the music
-        file as the track's bed, until the call can hear. Cancelled with the call."""
-        render = (lambda text: apple_pcm48(text)) if os.path.exists(SAY_BIN) else None
+        weights are not cached, a line saying so (macOS say, else the local
+        engine: local_tts()), then the music file as the track's bed, until
+        the call can hear. Cancelled with the call."""
+        if os.path.exists(SAY_BIN):
+            render = lambda text: apple_pcm48(text)   # noqa: E731
+        elif local_tts():
+            render = lambda text: local_pcm48(text)   # noqa: E731
+        else:
+            render = None
         try:
             await firstcall.wait(
                 self.voice,

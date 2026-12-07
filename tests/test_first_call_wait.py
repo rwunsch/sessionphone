@@ -340,6 +340,28 @@ def test_no_say_plays_the_music_alone(w, monkeypatch):
     assert w.rendered == [] and w.s.voice.said_n == 0
 
 
+def test_no_say_but_a_local_engine_speaks_the_line(w, monkeypatch, tmp_path):
+    """Linux: no say, espeak-ng on PATH (the fixture's bin): the line is
+    rendered by calls.local_pcm48, then the music, as on a Mac."""
+    monkeypatch.setattr(calls, "SAY_BIN", "/nonexistent/say")
+    engine = tmp_path / "bin" / "espeak-ng"
+    engine.write_text("#!/bin/sh\nexit 0\n")
+    engine.chmod(0o755)
+    monkeypatch.setattr(calls, "apple_pcm48", lambda *a, **k: pytest.fail("say used with no say"))
+    local = []
+
+    def render(text, voice=None):
+        local.append(text)
+        return np.full(LINE_N, 1001, dtype=np.int16)
+    monkeypatch.setattr(calls, "local_pcm48", render)
+
+    async def body(task):
+        await until(lambda: w.s.voice.bed is not None)
+        w.hearing = True
+    drive(w, body)
+    assert len(local) == 1 and w.s.voice.said_n >= 1
+
+
 def test_no_say_and_no_music_is_nothing(w, monkeypatch):
     monkeypatch.setattr(calls, "SAY_BIN", "/nonexistent/say")
     w.music.unlink()

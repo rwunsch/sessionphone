@@ -146,8 +146,9 @@ def test_a_check_that_cannot_run_exits_2_and_queues_nothing(tmp_path):
     assert bot.jobs == []
 
 
-def test_readme_and_changelog_name_the_skew_refusal(tmp_path):
+def test_readme_and_changelog_name_the_skew_refusal(tmp_path, monkeypatch):
     """README quotes the refusal the code writes (its two ends), and both say restart the bot."""
+    monkeypatch.setattr(jobs, "PLATFORM", "darwin")   # the README quotes the Mac's (launchd) advice
     root = Path(__file__).resolve().parents[1]
     readme = (root / "README.md").read_text()
     notice = (root / "CHANGELOG.md").read_text().split("## [0.1.0]")[0]

@@ -14,9 +14,9 @@ thread, off the bridge's single event thread.
 The three calls:
 
   start(bin_dir, log)  probe, build and warm in the background. Sets READY,
-                       or OFF with ONE log line naming why (not macOS, no
-                       swiftc, the build failed, the warm-up failed). OFF
-                       holds until the next restart.
+                       or OFF with ONE log line naming why (not macOS or
+                       Linux, no swiftc, no tesseract, the build failed, the
+                       warm-up failed). OFF holds until the next restart.
   read(path, log)      -> the helper's lines, or None. None is the no-OCR
                        body: the mail goes out without a block. Every None
                        once READY is ONE log line, never text in the mail.
@@ -31,6 +31,12 @@ finds the helper not ready skips at once. A run of skips is one log line. An
 OCR run past OCR_TIMEOUT_S is killed, READY is cleared and ONE background
 re-warm starts, so a burst of images behind a hung or cold Vision costs the
 event thread one stall, not one per image. A failed re-warm sets OFF.
+
+On Linux there is no Vision: the helper is `imgtext_tesseract.py`, beside
+this file, run as `python -I imgtext_tesseract.py`. It keeps the Swift
+helper's contract (the same arguments, JSON and exit codes) over the
+`tesseract` CLI, so read() and the warm-up treat both alike. Nothing is
+built; with no `tesseract` on PATH, OCR is OFF with one log line.
 
 `render()` is the security boundary: it assumes nothing about what the helper
 printed, and cleans every line by Unicode category (`clean()`).
@@ -67,6 +73,8 @@ NOT_READ_REQUEST = "[image text: not read: sent as a contact request]"   # a str
 
 SOURCE = pathlib.Path(__file__).with_name("imgtext.swift")
 BIN_STEM = "imgtext-"
+LINUX_HELPER = pathlib.Path(__file__).with_name("imgtext_tesseract.py")
+TESSERACT_FIX = "sudo apt install tesseract-ocr"
 
 Log = Callable[[str], None]
 Run = Callable[..., "subprocess.CompletedProcess[str]"]
@@ -171,6 +179,7 @@ class ImageText:
         self.booted = threading.Event()  # the start-up thread finished, READY or OFF
         self.started = False
         self.binary: pathlib.Path | None = None
+        self.cmd: list[str] | None = None  # the helper's argv head; None: [binary]
         self._lock = threading.Lock()
         self._waited = False             # the one start-up wait has been spent
         self._skip_logged = False        # this run of skips has its log line
@@ -208,8 +217,10 @@ class ImageText:
         log(line)
 
     def _start(self, bin_dir: pathlib.Path, log: Log, run: Run, which, plat: str) -> None:
+        if plat.startswith("linux"):
+            return self._start_linux(log, run, which)
         if plat != "darwin":
-            return self._off(log, "IMGTEXT off: not macOS")
+            return self._off(log, "IMGTEXT off: not macOS or Linux")
         swiftc = which("swiftc")
         if not swiftc:
             return self._off(log, "IMGTEXT off: no swiftc (install Xcode Command Line Tools)")
@@ -222,6 +233,24 @@ class ImageText:
             return self._off(log, f"IMGTEXT off: warm-up failed: {why}")
         self._ready()
         log(f"IMGTEXT ready: {binary.name}")
+
+    def _start_linux(self, log: Log, run: Run, which) -> None:
+        """Linux: no build. tesseract on PATH, then the helper's --warm."""
+        if not which("tesseract"):
+            return self._off(log, f"IMGTEXT off: no tesseract (install: {TESSERACT_FIX})")
+        if not LINUX_HELPER.is_file():
+            return self._off(log, f"IMGTEXT off: no {LINUX_HELPER.name} beside {pathlib.Path(__file__).name}")
+        self.binary = LINUX_HELPER
+        self.cmd = [sys.executable, "-I", str(LINUX_HELPER)]
+        why = self._warm(run)
+        if why:
+            return self._off(log, f"IMGTEXT off: warm-up failed: {why}")
+        self._ready()
+        log(f"IMGTEXT ready: tesseract ({LINUX_HELPER.name})")
+
+    def _head(self) -> list[str]:
+        """The helper's argv before its own arguments."""
+        return list(self.cmd) if self.cmd else [str(self.binary)]
 
     def _build(self, bin_dir: pathlib.Path, swiftc: str, log: Log, run: Run) -> pathlib.Path | None:
         """-> <bin_dir>/imgtext-<sha8>, compiled now if it is not there yet."""
@@ -258,7 +287,7 @@ class ImageText:
         (what it read is not checked: the run is what loads the model), else
         why not."""
         try:
-            r = run([str(self.binary), "--warm"], capture_output=True, text=True,
+            r = run([*self._head(), "--warm"], capture_output=True, text=True,
                     encoding="utf-8", errors="replace", timeout=WARM_TIMEOUT_S)
         except subprocess.TimeoutExpired:
             return f"ran past {WARM_TIMEOUT_S}s"
@@ -296,7 +325,7 @@ class ImageText:
             if first:
                 log(f"IMGTEXT skip {name}: helper not ready; images go out without text until it is")
             return None
-        argv = [str(self.binary), "--max-pixels", str(IMAGE_MAX_PIXELS), os.path.abspath(path)]
+        argv = [*self._head(), "--max-pixels", str(IMAGE_MAX_PIXELS), os.path.abspath(path)]
         try:
             r = run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
                     timeout=OCR_TIMEOUT_S)

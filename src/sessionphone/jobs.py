@@ -55,8 +55,21 @@ LEGACY_KEYS = frozenset({
 # Kickstart first: a bot `bot install` did not make (a hand-written launchd job,
 # as in one field case) gets a SECOND launchd job for the same account from a re-run
 # of install, as `channels seed`'s refusal says.
-RESTART = ("restart the bot (kickstart its launchd job: `launchctl kickstart -k gui/UID/LABEL`; "
-           "`sessionphone bot install` again only for a bot install made); nothing was queued")
+# Off a Mac the bot runs as a systemd user unit, so the same advice names
+# `systemctl --user restart` instead.
+PLATFORM = sys.platform   # read at call time, so a test can pin an OS
+RESTART_MAC = ("restart the bot (kickstart its launchd job: `launchctl kickstart -k gui/UID/LABEL`; "
+               "`sessionphone bot install` again only for a bot install made); nothing was queued")
+RESTART_LINUX = ("restart the bot (restart its systemd user unit: `systemctl --user restart UNIT`; "
+                 "`sessionphone bot install` again only for a bot install made); nothing was queued")
+
+
+def restart_advice(platform: str | None = None) -> str:
+    """RESTART for an OS: launchd's kickstart on a Mac, systemctl --user elsewhere."""
+    return RESTART_MAC if (platform or PLATFORM) == "darwin" else RESTART_LINUX
+
+
+RESTART = restart_advice()   # this host's, at import; check() asks restart_advice() itself
 
 
 def stamp_path(outbox: pathlib.Path) -> pathlib.Path:
@@ -136,7 +149,7 @@ def check(outbox: pathlib.Path, job: dict) -> str | None:
             return None
         return (f"REFUSED: the running bot (pid {rec['pid']}, started {rec.get('started', '?')}) "
                 f"does not read job key(s) {_keys(unread)}: it is older than this dc-* tool. "
-                f"Its stamp: {stamp_path(outbox)}. To send it, {RESTART}.")
+                f"Its stamp: {stamp_path(outbox)}. To send it, {restart_advice()}.")
     unread = set(job) - LEGACY_KEYS
     if not unread:
         return None
@@ -144,7 +157,7 @@ def check(outbox: pathlib.Path, job: dict) -> str | None:
            if rec is not None else f"no bot has stamped {stamp_path(outbox)}")
     return (f"REFUSED: {why}, so the bot reading this outbox is too old to stamp its job "
             f"keys (or none is running), and an older bot does not read job key(s) {_keys(unread)}: "
-            f"it would crash on the job, or misread it. To send it, {RESTART}.")
+            f"it would crash on the job, or misread it. To send it, {restart_advice()}.")
 
 
 def main(argv: list[str] | None = None) -> int:

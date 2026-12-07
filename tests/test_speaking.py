@@ -17,8 +17,10 @@ import pytest
 from click.testing import CliRunner
 from test_ffmpeg_check import (  # noqa: F401 - fixtures
     FIX,
+    LINUX_FIX,
     _report,
     an_ffmpeg,
+    mac,
     no_ffmpeg,
 )
 from test_hearing import FakeCurl, _flat, _install, rig  # noqa: F401 - rig is a fixture
@@ -157,6 +159,20 @@ def test_apple_tts_needs_no_ffmpeg(monkeypatch, tmp_path):
     monkeypatch.setattr(hearing.os.path, "exists", lambda p: False)
     out = hearing.speaking_lines({"PATH": str(tmp_path), "DC_TTS": " Apple "})
     assert out == ["speaking:  yes. DC_TTS=apple: replies are spoken by macOS say, which needs no ffmpeg."]
+
+
+def test_linux_no_ffmpeg_gives_apt_and_no_macos_say(monkeypatch, tmp_path):
+    monkeypatch.setattr(hearing.os.path, "exists", lambda p: False)
+    out = hearing.speaking_lines({"PATH": str(tmp_path)}, platform="linux")
+    text = _flat(out)
+    assert [ln.strip() for ln in out[-2:]] == [LINUX_FIX, "sessionphone bot install"]
+    assert "macOS say" not in text and "espeak-ng or piper" in text and "needs ffmpeg too" in text
+
+
+def test_linux_apple_tts_still_needs_ffmpeg(monkeypatch, tmp_path):
+    monkeypatch.setattr(hearing.os.path, "exists", lambda p: False)
+    out = hearing.speaking_lines({"PATH": str(tmp_path), "DC_TTS": "apple"}, platform="linux")
+    assert out[0].startswith("speaking:  NO.") and "macOS say" not in _flat(out)
 
 
 def test_found_says_yes_and_where(tmp_path):

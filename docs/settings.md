@@ -429,12 +429,13 @@ never the default profile's.
 | --- | --- | --- | --- |
 | `DC_VOICE` | voice | `af_sky` | the bot's voice: a Kokoro id, or a clone directory under `DC_VOICES_ROOT`. Unset, `bot install` and `bot status` say on their `speaking:` line that the bot speaks in the default, which on a shared Mac may be another agent's voice |
 | `DC_VOICES_ROOT` | path | `~/.voicemode/voices` | where clone voices live |
-| `DC_TTS` | `auto`/`server`/`apple` | `auto` | `auto` uses the speech server when it answers, else macOS `say` |
+| `DC_TTS` | `auto`/`server`/`apple` | `auto` | `auto` uses the speech server when it answers, else macOS `say`; on Linux, `apple` and the fallback speak by `espeak-ng` (or `piper`), through `ffmpeg` |
 | `DC_KOKORO_URL` | URL | `http://127.0.0.1:8890/v1/audio/speech` | the server for a Kokoro voice |
 | `DC_KOKORO_MODEL` | text | `mlx-community/Kokoro-82M-bf16` | the Kokoro model |
 | `DC_TTS_URL` | URL | `http://127.0.0.1:8890/v1/audio/speech` | the server for a clone voice |
 | `DC_TTS_MODEL` | text | `mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16` | the clone model |
 | `DC_APPLE_VOICE` | text | the system voice | the voice macOS `say` uses |
+| `DC_PIPER_MODEL` | path | none | Linux only: the `.onnx` voice model `piper` speaks with; without it, `piper` is not used |
 | `DC_FFMPEG` | path | `ffmpeg` on `PATH`, else the Homebrew paths | the `ffmpeg` binary |
 
 ## Recording

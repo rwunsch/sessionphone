@@ -29,7 +29,15 @@ from test_hearing import FakeCurl, _flat, _install, rig  # noqa: F401 - rig is a
 
 from sessionphone import hearing
 
-FIX = "brew install ffmpeg"     # the one fix: Homebrew's ffmpeg
+FIX = "brew install ffmpeg"     # the one fix on a Mac: Homebrew's ffmpeg
+LINUX_FIX = "sudo apt install ffmpeg"
+
+
+@pytest.fixture(autouse=True)
+def mac(monkeypatch):
+    """These pin the Mac's report (Homebrew, macOS say) on any host; the
+    Linux wording has its own tests (test_the_fix_is_per_os, test_speaking)."""
+    monkeypatch.setattr(hearing, "PLATFORM", "darwin")
 
 
 def _is_ffmpeg(p) -> bool:
@@ -129,6 +137,21 @@ def test_an_ffmpeg_on_the_host_raises_no_warning(monkeypatch, an_ffmpeg):
     assert not any(ln.strip() == FIX for ln in report), r.output
     assert "fall back to text" not in _flat(report) and "as text" not in _flat(report)
     assert hearing.HEAD.strip() in r.output
+
+
+def test_the_fix_is_per_os():
+    assert hearing.ffmpeg_fix("darwin") == FIX
+    assert hearing.ffmpeg_fix("linux") == LINUX_FIX
+
+
+@pytest.mark.usefixtures("rig")
+def test_linux_install_with_no_ffmpeg_gives_the_apt_fix(monkeypatch, no_ffmpeg):
+    monkeypatch.setattr(hearing, "PLATFORM", "linux")
+    r, _ = _install(monkeypatch, FakeCurl())
+    assert r.exit_code == 0, r.output
+    report = _report(r.output)
+    assert any(ln.strip() == LINUX_FIX for ln in report), r.output
+    assert not any(ln.strip() == FIX for ln in report), r.output
 
 
 def test_the_fixture_hides_ffmpeg_from_every_lookup(no_ffmpeg):

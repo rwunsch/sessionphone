@@ -81,6 +81,7 @@ import os
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import textwrap
 import time
@@ -132,7 +133,17 @@ FIRST_CALL_USES = ("stt", "tts")   # what a first call waits for; the voices pac
 # speaking: the ffmpeg the bot turns replies into call audio with (bridge/calls.py FFMPEG)
 SPEAK_HEAD = "speaking:  "
 FFMPEG_HOMEBREW = ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg")
-FFMPEG_FIX = "brew install ffmpeg"
+PLATFORM = sys.platform   # read at call time, so a test can pin an OS
+FFMPEG_FIX_MAC = "brew install ffmpeg"
+FFMPEG_FIX_LINUX = "sudo apt install ffmpeg"
+
+
+def ffmpeg_fix(platform: str | None = None) -> str:
+    """The one command that installs ffmpeg on this OS: Homebrew on a Mac, apt elsewhere."""
+    return FFMPEG_FIX_MAC if (platform or PLATFORM) == "darwin" else FFMPEG_FIX_LINUX
+
+
+FFMPEG_FIX = ffmpeg_fix()   # this host's, at import; speaking_lines() asks ffmpeg_fix() itself
 LAUNCHD_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"   # launchd's own PATH, for a job that sets none
 REINSTALL = "sessionphone bot install"
 # curl -s prints no error of its own, so the common exit codes are named here
@@ -622,16 +633,20 @@ def default_voice_lines(environ: dict) -> list[tuple[str, str]]:
                f"DC_VOICES_ROOT), then run `{REINSTALL}` again.")]
 
 
-def speaking_lines(environ: dict, head: str = SPEAK_HEAD) -> list[str]:
+def speaking_lines(environ: dict, head: str = SPEAK_HEAD, platform: str | None = None) -> list[str]:
     """The `speaking:` lines for a bot run with `environ`: is there an ffmpeg
     to turn the speech server's replies into call audio? A NO names ffmpeg,
     says spoken replies go as chat text, and gives the fix as a command.
     With no DC_VOICE in `environ`, they also name the default voice the bot
     will speak in (default_voice_lines). DC_TTS=apple speaks by macOS say,
-    which DC_VOICE does not choose, so it says nothing of the voice."""
+    which DC_VOICE does not choose, so it says nothing of the voice. Off a
+    Mac there is no say: DC_TTS=apple and the no-server fallback speak by
+    espeak-ng or piper (bridge/calls.py local_tts), which need ffmpeg too."""
+    platform = platform or PLATFORM
+    mac = platform == "darwin"
     mode = tts_mode(environ)
     ff = ffmpeg_for(environ)
-    if mode == "apple":
+    if mode == "apple" and mac:
         return _render([_p("yes. DC_TTS=apple: replies are spoken by macOS say, "
                            "which needs no ffmpeg.")], head)
     voice = default_voice_lines(environ)
@@ -648,16 +663,21 @@ def speaking_lines(environ: dict, head: str = SPEAK_HEAD) -> list[str]:
         looked = (f"No ffmpeg was found where the bot looks: DC_FFMPEG is not set, none is on the "
                   f"job's PATH ({ff.job_path}), and none is at {' or '.join(FFMPEG_HOMEBREW)}.")
         fix = f"Install ffmpeg, then run `{REINSTALL}` again so the bot picks it up:"
-    when = ("" if mode == "server" else
-            " (If no speech server answers, the bot speaks by macOS say, which needs no "
-            "ffmpeg.)")
+    if mode == "server":
+        when = ""
+    elif mac:
+        when = (" (If no speech server answers, the bot speaks by macOS say, which needs no "
+                "ffmpeg.)")
+    else:
+        when = (" Its local voice, espeak-ng or piper, used when no speech server answers or "
+                "with DC_TTS=apple, needs ffmpeg too.")
     paras = [
         _p(f"NO. {looked} The bot turns each spoken reply from the speech server into call "
            "audio with ffmpeg, so every spoken reply will fail and go to the caller as chat text "
            f"instead.{when}"),
         *voice,
         _p(fix),
-        _cmd(FFMPEG_FIX),
+        _cmd(ffmpeg_fix(platform)),
         _cmd(REINSTALL),
     ]
     return _render(paras, head)

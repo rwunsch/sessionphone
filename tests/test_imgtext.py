@@ -527,10 +527,11 @@ def test_start_up_wait_ends_when_the_warm_up_does(tmp_path, img, monkeypatch):
 # ---- start(): probe, build, warm (design §2, §6) -------------------------------
 
 def test_start_off_macos_is_one_line_and_off(tmp_path):
+    # Linux has its own helper (tests/test_imgtext_linux.py); any other OS is off
     eng, run, log = ImageText(), FakeRun(), Log()
-    eng.start(tmp_path, log, run=run, platform="linux", background=False)
+    eng.start(tmp_path, log, run=run, platform="win32", background=False)
     assert eng.OFF.is_set() and not eng.READY.is_set() and eng.booted.is_set()
-    assert log == ["IMGTEXT off: not macOS"]
+    assert log == ["IMGTEXT off: not macOS or Linux"]
     assert run.calls == []
 
 
