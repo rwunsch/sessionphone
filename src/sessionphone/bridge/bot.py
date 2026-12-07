@@ -527,7 +527,7 @@ def take_home_lock(home=None):
     reason it refuses, naming the holder's pid. The lock is the kernel's
     (flock): a bot that dies leaves no stale lock behind. This process
     already holding this home's lock is no second bot."""
-    import fcntl
+    from sessionplatform import locks as fcntl
     global _HOME_LOCK, _HOME_LOCKED
     home = pathlib.Path(dc_env.home_dir() if home is None else home)
     if _HOME_LOCK is not None and _HOME_LOCKED == home:

@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import contextlib
 import errno
-import fcntl
+from sessionplatform import locks as fcntl
 import os
 import pathlib
 import plistlib

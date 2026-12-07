@@ -661,6 +661,7 @@ dependencies = [
     { name = "deltachat-rpc-client" },
     { name = "deltachat-rpc-server" },
     { name = "segno" },
+    { name = "sessionplatform" },
 ]
 
 [package.optional-dependencies]
@@ -694,6 +695,7 @@ requires-dist = [
     { name = "deltachat-rpc-server", specifier = ">=2.61.0" },
     { name = "numpy", marker = "extra == 'media'", specifier = ">=2" },
     { name = "segno", specifier = ">=1.6.6" },
+    { name = "sessionplatform", editable = "../sessionplatform" },
     { name = "websockets", marker = "extra == 'media'", specifier = ">=16,<17" },
 ]
 provides-extras = ["media"]
@@ -705,6 +707,19 @@ dev = [
     { name = "ruff", specifier = ">=0.6" },
     { name = "sessionphone", extras = ["media"] },
     { name = "zxing-cpp" },
+]
+
+[[package]]
+name = "sessionplatform"
+version = "0.1.0"
+source = { editable = "../sessionplatform" }
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest", specifier = ">=8" },
+    { name = "ruff", specifier = ">=0.6" },
 ]
 
 [[package]]

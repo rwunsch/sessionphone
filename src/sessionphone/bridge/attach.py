@@ -22,7 +22,7 @@ from __future__ import annotations
 import contextlib
 import datetime
 import errno
-import fcntl
+from sessionplatform import locks as fcntl
 import json
 import os
 import pathlib

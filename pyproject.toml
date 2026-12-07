@@ -19,6 +19,7 @@ dependencies = [
     "deltachat-rpc-client>=2.61.0",
     "deltachat-rpc-server>=2.61.0",
     "segno>=1.6.6",
+    "sessionplatform>=0.1.0",
 ]
 
 [project.urls]
@@ -112,3 +113,7 @@ testpaths = ["tests"]
 # tests/bridge/ are mostly script-style (asserts at module level); bin/bridge-check
 # runs them, and runs the pytest-style ones under pytest. `make check` runs it.
 addopts = "--ignore=tests/bridge"
+
+[tool.uv.sources]
+# The sibling checkout, editable, until sessionplatform is published.
+sessionplatform = { path = "../sessionplatform", editable = true }
