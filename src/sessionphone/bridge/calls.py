@@ -76,6 +76,7 @@ from av import AudioFrame, AudioResampler
 HOME = pathlib.Path.home()
 from sessionphone.bridge import dc_env                 # >>> identity: who this bridge is
 from sessionphone.account import read_callers         # the approved-callers file, one parser
+from sessionplatform import maildir as _md
 from sessionphone import channels                      # where the bot may post, one gate
 from sessionphone import keygate                       # approved callers, bound to a key
 from sessionphone.bridge.heard_sink import CallSink, NullSink   # M8: the call's words into VoiceMode's heard log
@@ -1883,7 +1884,7 @@ class MailLeg(threading.Thread):
         curd, cutoff = box / "cur", time.time() - self.CUR_WINDOW
         if paths.is_dir(curd):
             for f in curd.iterdir():
-                if not paths.is_file(f) or "S" in f.name.rsplit(":2,", 1)[-1]:
+                if not paths.is_file(f) or "S" in _md.flags(f.name):
                     continue
                 try:
                     if f.stat().st_mtime >= cutoff:
@@ -1986,7 +1987,7 @@ class MailLeg(threading.Thread):
         cur = f.parent.parent / "cur"
         try:
             cur.mkdir(exist_ok=True)
-            f.rename(cur / (f.name.split(":")[0] + ":2,S"))
+            f.rename(cur / _md.with_info(_md.split_info(f.name)[0], "S"))
         except Exception as e:
             log(f"mail leg: could not mark {f.name} read: {e} - unlinking")
             f.unlink(missing_ok=True)
