@@ -92,6 +92,9 @@ def launchctl(*args):
     return subprocess.CompletedProcess(args, 0, "", "")
 
 service._launchctl = launchctl
+# the probe's world is a Mac, as conftest's has_launchd makes the suite's: on a
+# Linux host the real check would take the systemd branch, which nothing here fakes
+service.launchd = lambda: True
 service.named_python = lambda *a, **k: sys.executable   # never a hard link in the venv
 # the suite's sessionmail sends by an MTA (conftest.suite_carrier): the tripwire
 # `message` is a shell script, so its own resolver cannot be asked
