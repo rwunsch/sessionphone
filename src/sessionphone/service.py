@@ -7,9 +7,18 @@ this CLI runs under (the plugin's own venv, which `uv run` built), so a
 plugin update means running `sessionphone bot install` again. It runs that
 interpreter by its role name, <venv>/libexec/session-phone, so ps and top
 show "session-phone", not "Python" (procname.py).
+
+On Linux with systemd running, the same job is a systemd user unit,
+~/.config/systemd/user/<label>.service, driven by sessionplatform's
+SystemdUser (`systemctl --user`): the same label, argv, environment,
+working folder and log files, rendered from the one job() dict
+(job_spec). launchd() is asked first, so a Mac never reaches systemd, and
+every launchd path below is unchanged. sessionphone 0.1.0 never ran on
+Linux, so there is no legacy job there to retire.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import pathlib
@@ -19,6 +28,12 @@ import shutil
 import subprocess
 import sys
 import time
+
+from sessionplatform import services as platform_services
+from sessionplatform.services.base import Failed as _ManagerFailed
+from sessionplatform.services.base import Unreachable as _Unreachable
+from sessionplatform.services.spec import JobSpec, render_unit
+from sessionplatform.services.systemd import SystemdUser, parse_unit, unit_name
 
 from sessionphone import channels, displayname, paths, seat, settings
 from sessionphone.bridge import dc_env, pidfile, seatmail, stt
@@ -91,8 +106,18 @@ def label(name: str | None = None) -> str:
     return f"{LABEL_PREFIX}.{name or agent()}"
 
 
+def launch_agents_dir() -> pathlib.Path:
+    """The user's LaunchAgents, where a Mac's job plist lives."""
+    return pathlib.Path.home() / "Library" / "LaunchAgents"
+
+
 def plist_path(name: str | None = None) -> pathlib.Path:
-    return pathlib.Path.home() / "Library" / "LaunchAgents" / f"{label(name)}.plist"
+    """The job's file: its plist in ~/Library/LaunchAgents, or, on Linux with
+    systemd (_systemd), its user unit ~/.config/systemd/user/<label>.service."""
+    sd = _systemd()
+    if sd is not None:
+        return sd.job_path(label(name), pathlib.Path.home())
+    return launch_agents_dir() / f"{label(name)}.plist"
 
 
 def legacy_label(name: str | None = None) -> str:
@@ -264,16 +289,56 @@ def launchd() -> bool:
 
 
 def need_launchd(verb: str) -> None:
-    """Refuse `verb` (bot install, uninstall, status) on a host without
-    launchd, before it reads or writes anything. Its words name the verb and
-    the way that works there: the bot in the foreground, `bot run`."""
-    if launchd():
+    """Refuse `verb` (bot install, uninstall, status) on a host with neither
+    launchd nor systemd --user, before it reads or writes anything. Its words
+    name the verb and the way that works there: the bot in the foreground,
+    `bot run`."""
+    if launchd() or systemd():
         return
     if sys.platform != "darwin":
-        raise NoLaunchd(f"sessionphone {verb}: macOS only (launchd). "
-                        "On Linux, run the bot with `sessionphone bot run`.")
+        raise NoLaunchd(f"sessionphone {verb}: needs launchd (macOS) or systemd --user (Linux); "
+                        "neither is running here. Run the bot with `sessionphone bot run`.")
     raise NoLaunchd(f"sessionphone {verb}: launchctl is not on PATH (macOS keeps it in /bin). "
                     "Put /bin on PATH, or run the bot with `sessionphone bot run`.")
+
+
+def systemd() -> bool:
+    """Can this host run the bot as a systemd user unit? Yes when
+    sessionplatform's pick (services.current(): SESSIONPLATFORM_SERVICE_MANAGER,
+    else Linux with systemd running) is systemd --user."""
+    try:
+        return isinstance(platform_services.current(), SystemdUser)
+    except platform_services.NoManager:
+        return False
+
+
+def _systemd() -> SystemdUser | None:
+    """The user manager the bot's job runs under on Linux, else None: launchd,
+    whose path is unchanged. launchd() is asked first, so a Mac never gets here."""
+    if launchd() or not systemd():
+        return None
+    return SystemdUser()
+
+
+def job_word() -> str:
+    """What the bot's job is called here: "launchd job", or "systemd user unit"."""
+    return "systemd user unit" if _systemd() is not None else "launchd job"
+
+
+class UserManagerDown(RuntimeError):
+    """`systemctl --user` could not be asked (no user bus in this shell) or
+    failed: exit 1, its words, never a traceback."""
+
+
+@contextlib.contextmanager
+def _asking(sd: SystemdUser):
+    """sessionplatform's Unreachable and Failed, as UserManagerDown."""
+    try:
+        yield
+    except _Unreachable as exc:
+        raise UserManagerDown(sd.unreachable_words(exc)) from None
+    except _ManagerFailed as exc:
+        raise UserManagerDown(f"systemctl --user failed: {exc}") from None
 
 
 def domain() -> str:
@@ -399,6 +464,69 @@ def _bootstrap(p: pathlib.Path, target: str) -> None:
                         " The bot is not running. Run `sessionphone bot install` again.")
 
 
+def job_spec(j: dict, name: str) -> JobSpec:
+    """The launchd job J (job()) as sessionplatform's JobSpec, field for field:
+    ProgramArguments (the role-name interpreter), EnvironmentVariables,
+    WorkingDirectory, RunAtLoad, KeepAlive, ThrottleInterval and both logs."""
+    return JobSpec(label=j["Label"], argv=tuple(j["ProgramArguments"]),
+                   env=dict(j["EnvironmentVariables"]), workdir=j.get("WorkingDirectory"),
+                   keepalive=j["KeepAlive"], throttle=j.get("ThrottleInterval"),
+                   stdout=j.get("StandardOutPath"), stderr=j.get("StandardErrorPath"),
+                   description=f"sessionphone bot {name}", run_at_load=j["RunAtLoad"])
+
+
+def _unit_loaded(sd: SystemdUser, lab: str) -> bool:
+    """launchd's "loaded", in systemd's words: the unit runs, has failed, or
+    is enabled (sessionplatform's listed())."""
+    return lab in sd.listed(pathlib.Path.home())
+
+
+def _unit_wait(sd: SystemdUser, lab: str, loaded: bool, wait_s: float) -> bool:
+    """_wait, for a unit: poll until its loaded state is LOADED, at most WAIT_S."""
+    deadline = _clock() + wait_s
+    while True:
+        if _unit_loaded(sd, lab) == loaded:
+            return True
+        if _clock() >= deadline:
+            return False
+        _sleep(POLL_S)
+
+
+def _write_unit(sd: SystemdUser, spec: JobSpec, p: pathlib.Path) -> None:
+    """Write the unit at P whole, 0600 as the plist is (its Environment= names
+    the signer's socket and key), then have the user manager read it."""
+    tmp = p.with_name(f".{p.name}.part")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with open(fd, "w", encoding="utf-8") as fh:
+        os.fchmod(fh.fileno(), 0o600)
+        fh.write(render_unit(spec))
+    tmp.replace(p)
+    sd.systemctl("daemon-reload")
+
+
+def _start_unit(sd: SystemdUser, j: dict, name: str, p: pathlib.Path) -> None:
+    """install's last step on Linux: stop the old unit (a reinstall replaces
+    it), write the new one, `enable --now` it, and check that it is loaded.
+    Raises NotLoaded, with systemctl's reason, if it is not."""
+    lab = j["Label"]
+    again = " The bot is not running. Run `sessionphone bot install` again."
+    try:
+        sd.unload(lab)                 # a reinstall replaces the old unit; none there is fine
+        _write_unit(sd, job_spec(j, name), p)
+        ran = sd.load(lab, pathlib.Path.home())
+        if ran.rc != 0:
+            raise NotLoaded(f"{lab} is NOT loaded: systemctl --user enable --now {unit_name(lab)} "
+                            f"failed: {ran.words}.{again}")
+        if not _unit_wait(sd, lab, loaded=True, wait_s=VERIFY_WAIT_S):
+            raise NotLoaded(f"{lab} is NOT loaded: systemctl --user enable --now answered 0, but "
+                            f"`systemctl --user status {unit_name(lab)}` does not find it running "
+                            f"or enabled.{again}")
+    except _Unreachable as exc:
+        raise NotLoaded(f"{lab} is NOT loaded: {sd.unreachable_words(exc)}.{again}") from None
+    except _ManagerFailed as exc:
+        raise NotLoaded(f"{lab} is NOT loaded: systemctl --user failed: {exc}.{again}") from None
+
+
 def carry_over(legacy_env: dict, new_env: dict) -> list[tuple[str, str, str | None]]:
     """Every key of LEGACY_ENV (the old plist's EnvironmentVariables) that the
     new job's NEW_ENV drops or gives another value, except REGENERATED_KEYS:
@@ -489,6 +617,8 @@ def check_legacy_orphan(name: str) -> None:
     plist is gone: its env cannot be compared, so the carry-over guard cannot
     clear it. Asks launchd, so install runs it last, just before its first
     write: a refusal that comes earlier still makes no launchctl call."""
+    if _systemd() is not None:
+        return                          # 0.1.0 was launchd only: no legacy job on Linux
     if legacy_plist_path(name).exists() or not _loaded(f"{domain()}/{legacy_label(name)}"):
         return
     raise LegacyCarryOver(
@@ -576,6 +706,8 @@ def _retire_legacy(name: str, say) -> list[str]:
     also given to SAY. Raises LegacyStillLoaded, its plist kept, if launchd
     still lists the old job BOOTOUT_WAIT_S after the bootout: a re-run, which
     is safe, retires it then."""
+    if _systemd() is not None:
+        return []                       # 0.1.0 was launchd only: no legacy job on Linux
     old_label = legacy_label(name)
     target = f"{domain()}/{old_label}"
     old = legacy_plist_path(name)
@@ -608,6 +740,14 @@ def _retire_rivals(replace, say) -> list[str]:
     plist kept, if launchd still lists it BOOTOUT_WAIT_S after the bootout:
     a re-run, which is safe, retires it then."""
     said = []
+    sd = _systemd()
+    if sd is not None:
+        for old, root in replace.items():
+            line = _retire_rival_unit(sd, old, root)
+            said.append(line)
+            if say is not None:
+                say(line)
+        return said
     for old, root in replace.items():
         target = f"{domain()}/{label(old)}"
         p = plist_path(old)
@@ -631,6 +771,29 @@ def _retire_rivals(replace, say) -> list[str]:
             say(line)
         said += _retire_legacy(old, say)
     return said
+
+
+def _retire_rival_unit(sd: SystemdUser, old: str, root) -> str:
+    """_retire_rivals for one bot on Linux: stop and disable its unit if the
+    user manager has it, remove its unit file. -> the line said."""
+    lab, p, acts = label(old), plist_path(old), []
+    with _asking(sd):
+        if _unit_loaded(sd, lab):
+            sd.unload(lab)
+            if not _unit_wait(sd, lab, loaded=False, wait_s=BOOTOUT_WAIT_S):
+                kept = f"its unit {p} is kept" if p.exists() else "it has no unit file"
+                raise RivalStillLoaded(
+                    f"bot {old}'s systemd user unit {lab} is still going: systemd lists it "
+                    f"{BOOTOUT_WAIT_S:g} s after `systemctl --user disable --now`, so the new job "
+                    f"was NOT started ({kept}). Re-run `{INSTALL} --replace {old}`: it is safe "
+                    "to repeat.")
+            acts.append("stopped")
+        if p.exists():
+            p.unlink()
+            sd.systemctl("daemon-reload")
+            acts.append("unit removed")
+    return (f"replaced bot {old}, on the same root ({root}): systemd user unit {lab} "
+            f"{', '.join(acts) if acts else 'was not installed'}")
 
 
 def _record_replaced(res, say) -> None:
@@ -828,13 +991,17 @@ def install(name: str | None = None, owner: str | None = None,
     p.parent.mkdir(parents=True, exist_ok=True)
     # launchd opens the log at the job's start and makes no folder for it
     paths.make_log_dir(pathlib.Path(j["StandardErrorPath"]).parent)
-    target = f"{domain()}/{label(name)}"
-    _launchctl("bootout", target)      # a reinstall replaces the old job
-    tmp = p.with_suffix(".plist.part")
-    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as fh:
-        plistlib.dump(j, fh)
-    tmp.replace(p)
-    _bootstrap(p, target)
+    sd = _systemd()
+    if sd is not None:                 # Linux: the same job, as a systemd user unit
+        _start_unit(sd, j, name, p)
+    else:
+        target = f"{domain()}/{label(name)}"
+        _launchctl("bootout", target)      # a reinstall replaces the old job
+        tmp = p.with_suffix(".plist.part")
+        with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as fh:
+            plistlib.dump(j, fh)
+        tmp.replace(p)
+        _bootstrap(p, target)
     res.env = dict(env)
     unsaved = None
     try:
@@ -979,6 +1146,9 @@ def uninstall(name: str | None = None, force: bool = False) -> list[str]:
     each judged on its plist's environment, else this shell's), unless
     FORCE."""
     name = name or agent()
+    sd = _systemd()
+    if sd is not None:
+        return _uninstall_unit(sd, name, force)
     check_no_live_call([plist_path(name), legacy_plist_path(name)], os.environ, force)
     said = []
     for lab, p, what in ((label(name), plist_path(name), "removed launchd job"),
@@ -994,11 +1164,38 @@ def uninstall(name: str | None = None, force: bool = False) -> list[str]:
     return said
 
 
+def _uninstall_unit(sd: SystemdUser, name: str, force: bool) -> list[str]:
+    """uninstall on Linux: stop and disable the unit, remove its file. Refused
+    (CallLive) as on a Mac. Raises UserManagerDown when systemctl --user
+    cannot be asked."""
+    check_no_live_call([plist_path(name)], os.environ, force)
+    lab, p, acts = label(name), plist_path(name), []
+    with _asking(sd):
+        if _unit_loaded(sd, lab) and sd.unload(lab).rc == 0:
+            acts.append("stopped")
+        if p.exists():
+            p.unlink()
+            sd.systemctl("daemon-reload")
+            acts.append("unit removed")
+    return [f"removed systemd user unit {lab} ({', '.join(acts)})"] if acts else []
+
+
+def read_job(p: pathlib.Path) -> dict:
+    """The job file at P in plist keys: a plist as plistlib reads it, a
+    systemd unit (.service) as sessionplatform's parse_unit reads it
+    (EnvironmentVariables, ProgramArguments, WorkingDirectory, KeepAlive,
+    StandardOutPath, StandardErrorPath). Raises OSError, ValueError or
+    plistlib.InvalidFileException."""
+    if p.suffix == ".service":
+        return parse_unit(p.read_text(encoding="utf-8"))
+    with open(p, "rb") as fh:
+        return plistlib.load(fh)
+
+
 def _plist(p: pathlib.Path) -> dict:
-    """The plist at P as a dict; {} when it is missing or unreadable."""
+    """The job file at P (read_job) as a dict; {} when it is missing or unreadable."""
     try:
-        with open(p, "rb") as fh:
-            j = plistlib.load(fh)
+        j = read_job(p)
         return j if isinstance(j, dict) else {}
     except (OSError, ValueError, plistlib.InvalidFileException):
         return {}
@@ -1076,6 +1273,8 @@ def last_log(name: str | None = None) -> tuple[pathlib.Path, str | None, bool]:
 def legacy_status(name: str | None = None) -> dict:
     """{label, plist, installed, loaded} of the legacy job; never raises."""
     p = legacy_plist_path(name)
+    if _systemd() is not None:          # 0.1.0 was launchd only: no legacy job on Linux
+        return {"label": legacy_label(name), "plist": str(p), "installed": False, "loaded": False}
     return {"label": legacy_label(name), "plist": str(p), "installed": p.exists(),
             "loaded": _loaded(f"{domain()}/{legacy_label(name)}")}
 
@@ -1087,6 +1286,9 @@ def status(name: str | None = None) -> dict:
     p = plist_path(name)
     out = {"label": label(name), "plist": str(p), "installed": p.exists(), "loaded": False,
            "pid": None, "last_exit": None, "legacy": None}
+    sd = _systemd()
+    if sd is not None:
+        return _unit_status(sd, out)
     old = legacy_status(name)
     if old["installed"] or old["loaded"]:
         out["legacy"] = old
@@ -1099,4 +1301,26 @@ def status(name: str | None = None) -> dict:
                 out["pid"] = int(line.split("=", 1)[1])
             elif line.startswith("last exit code = "):
                 out["last_exit"] = line.split("=", 1)[1].strip()
+    return out
+
+
+def _unit_status(sd: SystemdUser, out: dict) -> dict:
+    """status on Linux: loaded, pid and last exit from `systemctl --user show`
+    (sessionplatform's listed() and printed()). A user manager this shell
+    cannot reach leaves them unknown: never raises."""
+    lab = out["label"]
+    try:
+        if not _unit_loaded(sd, lab):
+            return out
+        out["loaded"] = True
+        got = sd.printed(lab)
+    except (_Unreachable, _ManagerFailed):
+        return out
+    if got is None:
+        return out
+    out["pid"] = got.pid
+    if got.exit_code is not None:
+        out["last_exit"] = str(got.exit_code)
+    elif got.signal is not None:
+        out["last_exit"] = f"signal {got.signal}" + (f" ({got.signal_name})" if got.signal_name else "")
     return out

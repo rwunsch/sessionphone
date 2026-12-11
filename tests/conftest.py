@@ -1032,3 +1032,31 @@ def suite_carrier(exe, sendmail=None):
         return {"kind": "mta", "path": value, "source": source, "why": ""}
     return {"kind": "refused", "path": None, "source": source,
             "why": f"{value!r} is not a carrier"}
+
+
+@pytest.fixture(scope="session")
+def _systemctl_tripwire(tmp_path_factory):
+    """A stand-in for systemctl that records every call to calls.log and
+    fails (exit 97): the program no_real_systemctl points sessionplatform at."""
+    d = tmp_path_factory.mktemp("systemctl-tripwire")
+    p = d / "systemctl"
+    p.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$(dirname "$0")/calls.log"\n'
+                 'echo "systemctl tripwire: a test reached systemctl: $*" >&2\nexit 97\n')
+    p.chmod(0o755)
+    return p
+
+
+@pytest.fixture(autouse=True)
+def no_real_systemctl(_systemctl_tripwire, monkeypatch):
+    """No test ever runs the real systemctl. sessionplatform's SystemdUser runs
+    the program SESSIONPLATFORM_SYSTEMCTL names: here a tripwire, and a test
+    that reaches it FAILS at teardown, naming the call. A test of the Linux
+    unit (tests/test_systemd_bot.py) points it at its own fake instead."""
+    log = _systemctl_tripwire.parent / "calls.log"
+    log.unlink(missing_ok=True)
+    monkeypatch.setenv("SESSIONPLATFORM_SYSTEMCTL", str(_systemctl_tripwire))
+    for k in ("SESSIONKIT_SYSTEMCTL", "SESSIONPLATFORM_SERVICE_MANAGER", "SESSIONKIT_SERVICE_MANAGER"):
+        monkeypatch.delenv(k, raising=False)
+    yield
+    if log.exists():
+        pytest.fail(f"a test ran systemctl (the tripwire caught it): {log.read_text().strip()}")

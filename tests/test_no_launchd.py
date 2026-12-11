@@ -1,10 +1,10 @@
-"""The launchd verbs on a host without launchd.
+"""The launchd verbs on a host with no service manager.
 
 `bot install`, `bot uninstall` and `bot status` drive this user's launchd
 job, so they need launchd: macOS, with `launchctl` where the job runner
-looks for it (PATH). On any other host each refuses at its top with one
-plain line, exit 2: it is macOS only, and the bot runs in the foreground
-with `sessionphone bot run`. No traceback, no `[Errno 2]`, and install
+looks for it (PATH); or, on Linux, systemd --user (tests/test_systemd_bot.py).
+On a host with neither each refuses at its top with one plain line, exit 2,
+naming both, and the bot runs in the foreground with `sessionphone bot run`. No traceback, no `[Errno 2]`, and install
 writes nothing: the refusal comes before the media pack check and before
 every write. `bot run` needs no launchd and is never refused.
 """
@@ -42,11 +42,13 @@ def _no_install(**kw):
 
 @pytest.fixture
 def linux(monkeypatch, tmp_path):
-    """A Linux host: sys.platform is linux and no launchctl is on PATH. Any
+    """A Linux host with no systemd running: sys.platform is linux, no
+    launchctl is on PATH, and sessionplatform finds no systemd --user. Any
     launchctl call, install step or media check fails the test loudly."""
     empty = tmp_path / "empty-path"
     empty.mkdir()
     monkeypatch.setattr(service, "launchd", REAL_LAUNCHD)
+    monkeypatch.setattr(service, "systemd", lambda: False)
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setenv("PATH", str(empty))
     monkeypatch.setattr(service, "_launchctl", _no_launchctl)
@@ -56,15 +58,15 @@ def linux(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("argv", LAUNCHD_VERBS, ids=" ".join)
-def test_a_launchd_verb_on_linux_is_one_plain_line_and_exit_2(linux, argv):
+def test_a_launchd_verb_on_linux_without_systemd_is_one_plain_line_and_exit_2(linux, argv):
     home = pathlib.Path(os.environ["HOME"])
     before = _tree(home)
     r = CliRunner().invoke(cli_mod.main, argv)
     assert r.exit_code == 2, r.output
     verb = " ".join(argv[:2]) if argv != ["bot"] else "bot status"     # bare `bot` is `bot status`
     assert r.stdout == "", "a refusal says nothing on stdout"
-    assert r.stderr == (f"sessionphone {verb}: macOS only (launchd). "
-                        "On Linux, run the bot with `sessionphone bot run`.\n")
+    assert r.stderr == (f"sessionphone {verb}: needs launchd (macOS) or systemd --user (Linux); "
+                        "neither is running here. Run the bot with `sessionphone bot run`.\n")
     for word in ("Traceback", "Errno", "media pack"):
         assert word not in r.output
     assert _tree(home) == before, "a refusal on a host without launchd wrote a file"
@@ -74,7 +76,7 @@ def test_bot_run_is_not_refused_on_linux(linux, monkeypatch):
     """bot run needs no launchd: it goes on to its own checks (here the media
     pack, which the fixture reports missing), never to the launchd refusal."""
     r = CliRunner().invoke(cli_mod.main, ["bot", "run"])
-    assert "macOS only" not in r.output
+    assert "needs launchd" not in r.output
     assert "media pack" in r.output
 
 
@@ -116,5 +118,5 @@ def test_macos_with_launchctl_passes_the_check(monkeypatch, launchd, tmp_path):
     monkeypatch.setattr(sys, "platform", "darwin")
     monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
     r = CliRunner().invoke(cli_mod.main, ["bot", "status"])
-    assert "macOS only" not in r.output
+    assert "needs launchd" not in r.output
     assert launchd.verbs(), "status never asked launchd"

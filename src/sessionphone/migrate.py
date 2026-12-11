@@ -66,8 +66,10 @@ class Failed(Exception):
 
 
 def launch_agents() -> pathlib.Path:
-    """The user's LaunchAgents, where `bot install` writes the job's plist."""
-    return service.plist_path("x").parent
+    """The user's LaunchAgents, where `bot install` writes a Mac's job plist.
+    Always that folder, on Linux too: a systemd user unit is not re-rendered
+    here (its old root keeps working through the link migrate leaves)."""
+    return service.launch_agents_dir()
 
 
 def old_root() -> pathlib.Path:

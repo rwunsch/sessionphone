@@ -737,9 +737,12 @@ def bot_install(owner: str | None, forget: tuple[str, ...], registry: str | None
                 sets: tuple[str, ...] = ()) -> None:
     """Run the bot as this user's launchd job, now and at every login.
 
-    macOS only: on a host without launchd (Linux, or a PATH with no
-    launchctl), it refuses first (exit 2, writing nothing) in one line that
-    points at `sessionphone bot run`, the bot in the foreground.
+    On Linux with systemd running, the job is a systemd user unit,
+    ~/.config/systemd/user/<label>.service (0600), started and enabled with
+    `systemctl --user enable --now`: the same interpreter, environment and
+    log files as the launchd job. On a host with neither (or a Mac whose PATH
+    has no launchctl), it refuses first (exit 2, writing nothing) in one line
+    that points at `sessionphone bot run`, the bot in the foreground.
 
     DC_* variables set in this shell are carried into the job, and so are
     sessionmail's mail-route settings (SESSIONMAIL_SENDMAIL, _RELAY_DOMAIN,
@@ -951,11 +954,11 @@ def _hear_lines(seated, hear_here: bool, name: str = "", came: str = ""
 
 def _job_env(plist: pathlib.Path) -> tuple[dict | None, Exception | None]:
     """The environment launchd runs the bot with, read back from the plist just
-    installed: -> (env, None), or (None, why it could not be read)."""
+    installed (on Linux, the systemd user unit: service.read_job): -> (env,
+    None), or (None, why it could not be read)."""
     try:
-        with open(plist, "rb") as fh:
-            return plistlib.load(fh).get("EnvironmentVariables") or {}, None
-    except (OSError, plistlib.InvalidFileException, AttributeError) as exc:
+        return service.read_job(plist).get("EnvironmentVariables") or {}, None
+    except (OSError, ValueError, plistlib.InvalidFileException, AttributeError) as exc:
         return None, exc
 
 
@@ -1044,8 +1047,10 @@ def bot_uninstall(force: bool = False) -> None:
     """Stop the bot and remove its launchd job, and any job sessionphone 0.1.0
     left for it under the old label. The account stays.
 
-    macOS only, as `bot install` is: without launchd it refuses (exit 2) and
-    points at `sessionphone bot run`.
+    On Linux, the systemd user unit: `systemctl --user disable --now`, then
+    its unit file is removed (exit 1 when systemctl --user cannot be asked).
+    With neither launchd nor systemd --user it refuses (exit 2) and points
+    at `sessionphone bot run`.
 
     Refused (exit 2, stopping and removing nothing) while a call is live on
     the bot, as `bot install` judges it: `a call is live; hang up or pass
@@ -1065,7 +1070,10 @@ def bot_uninstall(force: bool = False) -> None:
     except service.CallLive as exc:
         _fail(exc, 2)
         return
-    for line in said or ["no launchd job was installed"]:
+    except service.UserManagerDown as exc:    # Linux: systemctl --user could not be asked
+        _fail(exc, 1)
+        return
+    for line in said or [f"no {service.job_word()} was installed"]:
         click.echo(line)
 
 
@@ -1152,8 +1160,9 @@ def _dc_tools() -> None:
 def bot_status() -> None:
     """Is the bot installed, loaded and running? Exit 0 running, 1 not.
 
-    macOS only, as `bot install` is: without launchd it refuses (exit 2) and
-    points at `sessionphone bot run`.
+    On Linux, the systemd user unit's state, from `systemctl --user show`.
+    With neither launchd nor systemd --user it refuses (exit 2) and points
+    at `sessionphone bot run`.
 
     With the job installed, a `hearing:` line says whether the STT at the
     job's DC_STT_URL answers a half-second test clip (capped at a few
