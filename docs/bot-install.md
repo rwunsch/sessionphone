@@ -87,6 +87,14 @@ caller you, is [Call hearing][hearing].
 - `sessionphone bot install` runs the bot as this user's launchd job, now
   and at every login. `sessionphone bot status` should say `running: pid
   N`. If it doesn't, read its `last:` line, the log's last line.
+- On Linux with systemd running, the same job is a systemd user unit,
+  `~/.config/systemd/user/dev.sessionkit.phone.bot.<agent>.service` (0600),
+  started and enabled with `systemctl --user enable --now`: the same
+  interpreter, environment and log files. `bot uninstall` disables it and
+  removes the unit; `journalctl --user -u <that unit>` shows systemd's own
+  view. On a host with neither launchd nor systemd --user, `bot install`,
+  `bot uninstall` and `bot status` refuse (exit 2); run the bot in the
+  foreground with `sessionphone bot run`.
 - It refuses (exit 2, naming the file) when nobody may ring the bot: no
   address in `callers.txt`. There are two ways forward. Run `sessionphone
   link` and let the user scan the invite (the first to join becomes the

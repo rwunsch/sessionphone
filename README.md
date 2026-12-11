@@ -98,10 +98,13 @@ macOS 14 or later, read from `uv.lock`.
 - [ ] WSL
 - [ ] Windows
 
-On Linux the bot runs in the foreground: `sessionphone bot run`. The verbs
-that drive its launchd job (`bot install`, `bot uninstall` and `bot status`)
-are macOS only. Without launchd each refuses (exit 2) in one line that says
-so and points at `sessionphone bot run`, and install writes nothing.
+On Linux with systemd running, `bot install`, `bot uninstall` and `bot
+status` drive the bot as a systemd user unit,
+`~/.config/systemd/user/dev.sessionkit.phone.bot.<agent>.service`, with the
+same interpreter, environment and log files as the macOS launchd job. On a
+host with neither launchd nor systemd --user each refuses (exit 2) in one
+line that says so and points at `sessionphone bot run`, the bot in the
+foreground, and install writes nothing.
 
 What sessionphone depends on, what needs each one, and how to upgrade it:
 [dependencies][dependencies].
@@ -3001,8 +3004,9 @@ default, and without ears a call is still heard and answered.
 
 **What does not work, or is not here.**
 
-- **macOS only.** `bot install` writes a launchd job. There is no systemd
-  unit, and the `say` fallback is macOS's.
+- **Tested on macOS.** `bot install` writes a launchd job there, and a
+  systemd user unit on Linux with systemd running; the Linux unit is
+  covered by tests with a fake `systemctl`, not yet by a live run.
 - **No hearing without an STT server.** With nothing at `DC_STT_URL`, a call
   connects but the agent does not hear the caller. `sessionphone setup` asks
   that server before the phone is linked, while there is time to install
