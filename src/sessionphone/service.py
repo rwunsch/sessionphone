@@ -220,6 +220,18 @@ def mail_line(env, shell=None, probe=None) -> str:
     return line
 
 
+def claude_profile(environ=None) -> str | None:
+    """The installing shell's CLAUDE_CONFIG_DIR when it names a profile other
+    than the default ``~/.claude`` (absolute, normalised); else None. The bot's
+    mail reaches a seat's live session only when the mail drop looks in that
+    profile's sessions (V121), so the job carries it; the default adds nothing."""
+    raw = (os.environ if environ is None else environ).get("CLAUDE_CONFIG_DIR", "")
+    if not raw or not os.path.isabs(os.path.expanduser(raw)):
+        return None
+    path = os.path.normpath(os.path.expanduser(raw))
+    return None if path == os.path.normpath(str(pathlib.Path.home() / ".claude")) else path
+
+
 def job(name: str | None = None, python: str | None = None, given=None) -> dict:
     """The launchd job, as a dict. DC_* set in GIVEN are carried into it, so
     `DC_MESSAGE=... sessionphone bot install` configures the bot, and so are
@@ -243,6 +255,9 @@ def job(name: str | None = None, python: str | None = None, given=None) -> dict:
     env.update(carried_mail(given))
     env.update({k: v for k, v in given.items() if k.startswith("DC_") and v})
     env["DC_AGENT"] = name
+    profile = claude_profile(given)
+    if profile:
+        env["CLAUDE_CONFIG_DIR"] = profile
     if "DC_EARS_SRC" not in env:
         src = ears_src()
         if src:
@@ -540,7 +555,8 @@ def _carried(key: str) -> bool:
     """Would `job()` carry KEY from the installing shell? DC_*, MAIL_KEYS, and
     SESSIONPHONE_ROOT (paths.root() reads it), so an old root is kept by
     re-running with it in the env, never by uninstalling first."""
-    return key.startswith("DC_") or key in MAIL_KEYS or key == "SESSIONPHONE_ROOT"
+    return (key.startswith("DC_") or key in MAIL_KEYS
+            or key in ("SESSIONPHONE_ROOT", "CLAUDE_CONFIG_DIR"))
 
 
 def check_carry_over(name: str, new_env: dict) -> None:

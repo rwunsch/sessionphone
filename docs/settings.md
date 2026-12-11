@@ -17,6 +17,11 @@ Every key sessionphone reads: its name, type, default and what it does.
   [Host-only keys][host-only-keys]. The kit's guide to the cascade is
   [the kit's settings guide][kit-settings], `docs/settings.md` in the
   sessionkit repo.
+- **A separate Claude profile rides along.** When the installing shell's
+  `CLAUDE_CONFIG_DIR` names a profile other than `~/.claude`, the job carries
+  it: on the mail drop, a seat's live session is found in that profile's
+  `sessions/`, and without it the bot's mail reached no session. It comes
+  from the shell on each install and is not remembered in `phone.json`.
 - **sessionmail's mail-route settings ride along.** `bot install` also
   carries six `SESSIONMAIL_*` keys, which say how the bot's mail travels.
   They are sessionmail's, not sessionphone's. See [Mail route][mail-route].
