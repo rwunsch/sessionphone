@@ -30,7 +30,7 @@ from sessionphone.cli import main as cli
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 IMAGE_EXTS = ("png", "jpg", "jpeg", "gif", "bmp", "webp", "svg", "ico", "heic", "tif", "tiff")
 # The images that do ship, each for a reason of its own: a webxdc app's icon.
-ALLOWED = {"src/sessionphone/apps/guide-trail/icon.png"}
+ALLOWED = {"src/sessionphone/apps/guide-trail/icon.png", "src/sessionphone/apps/questions/icon.png"}
 
 
 def png_bytes() -> bytes:
