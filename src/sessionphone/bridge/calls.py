@@ -290,6 +290,21 @@ POST_TRANSCRIPT = False    # not built yet
 # supersedes the last; the turn supersedes the final preview. Policy and
 # numbers: previews.py (FIRST_AFTER 3 s, EVERY 5 s, MIN_WORDS 8).
 PREVIEWS = dc_env.env("PREVIEWS", "0") == "1"   # OFF until agents have a PREVIEW rule
+# >>> dtls-passive: DC_ANSWER_DTLS=passive answers an incoming call as the DTLS
+# server (a=setup:passive), so the caller's phone starts the handshake, as it
+# does on an outgoing call. Measured on a WSL laptop behind a VPN, 2026-12-22:
+# incoming calls completed ICE over a relay and never reached `connected` as
+# the DTLS client (n=2), while outgoing calls, where the phone is the client,
+# connected (n=1). Unset or `active`: aiortc's default, the client.
+ANSWER_DTLS = (dc_env.env("ANSWER_DTLS", "") or "").strip().lower()
+
+
+def answer_sdp(sdp):
+    """The answer as sent: a=setup:active becomes passive when ANSWER_DTLS asks."""
+    if ANSWER_DTLS == "passive":
+        return sdp.replace("a=setup:active", "a=setup:passive")
+    return sdp
+# <<< dtls-passive
 HOLD_TURN = dc_env.env("HOLD_TURN", "1") != "0"   # see CallSession._feed
 # EARS: the call leg listens through ears (in-process) instead of energy chunks
 # -> whisper: Apple SpeechTranscriber (Nemotron / whisper elsewhere), Silero,
@@ -2674,6 +2689,7 @@ class CallSession:
             pc = await self._build_pc()
             await pc.setRemoteDescription(RTCSessionDescription(sdp=self.offer_sdp, type="offer"))
             answer = await pc.createAnswer()
+            answer = RTCSessionDescription(sdp=answer_sdp(answer.sdp), type="answer")   # >>> dtls-passive
             t = time.time()
             await pc.setLocalDescription(answer)       # gathers ICE before it returns
             sdp = pc.localDescription.sdp

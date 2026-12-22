@@ -77,3 +77,30 @@ def test_skipping_a_private_relay_does_not_close_the_call(monkeypatch):
     pc2 = asyncio.run(go())
     assert ended == [], ended                       # the call is still open
     assert s.pc is pc2 and s.turn_first == "198.51.100.2"   # the private one went last
+
+
+# ---- dtls-passive ----
+def test_answer_dtls_passive_rewrites_only_when_asked(monkeypatch):
+    sdp = "v=0\r\na=setup:active\r\n"
+    monkeypatch.setattr(calls, "ANSWER_DTLS", "")
+    assert calls.answer_sdp(sdp) == sdp
+    monkeypatch.setattr(calls, "ANSWER_DTLS", "passive")
+    assert calls.answer_sdp(sdp) == "v=0\r\na=setup:passive\r\n"
+
+
+def test_aiortc_honours_a_passive_answer():
+    from aiortc import RTCPeerConnection, RTCSessionDescription
+
+    async def go():
+        a, b = RTCPeerConnection(), RTCPeerConnection()
+        a.createDataChannel("x")
+        await a.setLocalDescription(await a.createOffer())
+        await b.setRemoteDescription(a.localDescription)
+        ans = await b.createAnswer()
+        await b.setLocalDescription(RTCSessionDescription(
+            sdp=ans.sdp.replace("a=setup:active", "a=setup:passive"), type="answer"))
+        sdp = b.localDescription.sdp
+        await a.close(); await b.close()
+        return sdp
+    sdp = asyncio.run(go())
+    assert "a=setup:passive" in sdp and "a=setup:active" not in sdp
