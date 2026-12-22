@@ -190,11 +190,26 @@ def test_the_shape_pins_would_catch_what_they_look_for(text):
 
 # ---- sessionphone app list ---------------------------------------------------
 
-def test_app_list_names_the_guide_trail():
+def test_app_list_names_the_apps_that_ship():
     for args in (["app"], ["app", "list"]):
         r = run(*args)
         assert r.exit_code == 0, r.output
-        assert r.output.splitlines() == ["guide-trail"]
+        assert r.output.splitlines() == ["guide-trail", "questions"]
+
+
+QUESTIONS = ROOT / "src" / "sessionphone" / "apps" / "questions" / "index.html"
+
+
+def test_the_questions_app_puts_payload_text_on_the_page_by_textcontent_only():
+    html = QUESTIONS.read_text(encoding="utf-8")
+    assert "innerHTML" not in html and "insertAdjacentHTML" not in html and "document.write" not in html
+
+
+def test_the_questions_app_taps_are_answers_and_its_questions_a_state():
+    html = QUESTIONS.read_text(encoding="utf-8")
+    # its questions arrive as a state update (never mailed or filed as a tap); taps go back as answers
+    assert '"questions-state"' in html
+    assert 'kind: "answer"' in html and 'kind: "answer-all"' in html
 
 
 def test_names_skips_a_directory_with_no_index(tmp_path, monkeypatch):

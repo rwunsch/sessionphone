@@ -1,0 +1,61 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Questions</title>
+<script src="webxdc.js"></script>
+<style>
+body{font:16px/1.4 system-ui,sans-serif;margin:0;padding:14px;background:#111;color:#eee}
+h1{font-size:18px;margin:0 0 4px} .sub{color:#aaa;font-size:13px;margin-bottom:12px}
+.q{border:1px solid #333;border-radius:10px;padding:10px;margin:10px 0}
+.q .t{font-weight:600} .q .r{color:#9cf;font-size:14px;margin:4px 0 8px}
+button{font:inherit;border:0;border-radius:8px;padding:9px 14px;margin:2px 6px 2px 0;background:#333;color:#eee}
+button.yes.on{background:#2a7a3a} button.no.on{background:#8a2c2c}
+.all{position:sticky;bottom:0;background:#111;padding:10px 0;border-top:1px solid #333;margin-top:12px}
+.all button.rec{background:#2a5a8a} .sent{color:#8f8;font-size:14px;margin-top:6px} .empty{color:#aaa}
+</style></head><body>
+<h1 id="title">Questions</h1><div class="sub" id="sub"></div>
+<div id="list"><p class="empty">Waiting for questions…</p></div>
+<div class="all" id="all" hidden>
+  <button class="rec" id="yesall"></button><button id="noall">No to all</button>
+  <div class="sent" id="sent"></div>
+</div>
+<script>
+// Questions come in a status update {kind:"questions-state", set, title, note, items:[{n, text, rec}]};
+// the newest one wins. Every tap goes back as {kind:"answer", set, n, value} or {kind:"answer-all", set, value}.
+// Payload strings reach the page through textContent only.
+let qs = null; const chosen = {};
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+function tap(payload, info) { window.webxdc.sendUpdate({payload}, info); }
+function show() {
+  const list = document.getElementById("list"); list.replaceChildren();
+  document.getElementById("title").textContent = qs.title || "Questions";
+  document.getElementById("sub").textContent = qs.note || "";
+  for (const it of qs.items || []) {
+    const box = el("div", "q"); box.append(el("div", "t", it.n + ". " + it.text));
+    if (it.rec) box.append(el("div", "r", "Recommended: " + it.rec));
+    for (const v of ["yes", "no"]) {
+      const b = el("button", v + (chosen[it.n] === v ? " on" : ""), v === "yes" ? "Yes" : "No");
+      b.onclick = () => { chosen[it.n] = v; tap({kind: "answer", set: qs.set, n: it.n, value: v}, "Q" + it.n + ": " + v); show(); };
+      box.append(b);
+    }
+    list.append(box);
+  }
+  const all = document.getElementById("all"); all.hidden = !(qs.items || []).length;
+  document.getElementById("yesall").textContent = qs.all_rec === "no" ? "Yes to all" : "Yes to all (recommended)";
+  document.getElementById("noall").textContent = qs.all_rec === "no" ? "No to all (recommended)" : "No to all";
+}
+function all(v) {
+  for (const it of qs.items || []) chosen[it.n] = v;
+  tap({kind: "answer-all", set: qs.set, value: v}, (v === "yes" ? "Yes" : "No") + " to all");
+  show(); document.getElementById("sent").textContent = "Sent: " + (v === "yes" ? "Yes" : "No") + " to all";
+}
+document.getElementById("yesall").onclick = () => all("yes");
+document.getElementById("noall").onclick = () => all("no");
+window.webxdc.setUpdateListener(u => {
+  const p = u.payload;
+  if (!p || typeof p !== "object") return;
+  if (p.kind === "questions-state") { qs = p; for (const k in chosen) delete chosen[k]; show(); }
+  else if (qs && p.set === qs.set && p.kind === "answer" && u.serial) { chosen[p.n] = p.value; show(); }
+  else if (qs && p.set === qs.set && p.kind === "answer-all") { for (const it of qs.items || []) chosen[it.n] = p.value; show(); }
+}, 0);
+</script>
+</body></html>

@@ -542,6 +542,39 @@ def reply_seen(loop, s, via):
 # <<< turn-log
 
 
+# >>> turn-private
+# aiortc takes only the FIRST turn: URL it is given. A relay that hands out a
+# PRIVATE relayed address (measured 2026-12-22 on a laptop: 10.1.40.246 from
+# the first of three servers, while all three answered STUN from the public
+# side) makes a call ring, be answered and never connect: the phone cannot reach
+# 10.x. So after gathering, a call whose relay candidates are all private moves
+# that server to the end and gathers again; a server found so is put last for
+# every later call of this bot.
+import ipaddress
+_PRIVATE_TURN = set()        # hosts whose relayed address was private
+
+
+def _turn_host(url):
+    return _scheme_host(url).partition(":")[2]
+
+
+def relay_private(sdp):
+    """SDP has relay candidates, and every one of them is a private address."""
+    addrs = []
+    for line in str(sdp).splitlines():
+        if line.startswith("a=candidate") and " typ relay" in line:
+            parts = line.split()
+            if len(parts) > 4:
+                addrs.append(parts[4])
+    if not addrs:
+        return False
+    try:
+        return all(ipaddress.ip_address(a).is_private for a in addrs)
+    except ValueError:
+        return False
+# <<< turn-private
+
+
 # >>> ice-redact
 # `ice servers:` used to dump account.ice_servers() as JSON, and that carries
 # the relay's TURN username and credential. Now: the URL count, and each URL's
@@ -2426,6 +2459,20 @@ class CallSession:
         except Exception:
             log("could not name the caller:\n" + traceback.format_exc())
 
+    async def _private_relay(self, pc, sdp, attempt):
+        """>>> turn-private: True when SDP's relay is private and another relay is
+        left to try: the server is put last, PC closed, and the caller gathers again."""
+        if not relay_private(sdp) or not self.turn_first or self.turn_count < 2 \
+                or self.turn_first in _PRIVATE_TURN or attempt >= 3:
+            return False
+        _PRIVATE_TURN.add(self.turn_first)
+        log(f"relay turn:{self.turn_first} gave a private address: trying the next relay")
+        try:
+            await pc.close()
+        except Exception as e:  # noqa: BLE001 - a new one is built either way
+            log(f"closing the first try failed: {type(e).__name__}")
+        return True
+
     async def _build_pc(self):
         loop = asyncio.get_running_loop()
         ice = await loop.run_in_executor(None, self.account.ice_servers)
@@ -2442,6 +2489,11 @@ class CallSession:
                 continue
             servers.append(RTCIceServer(urls=urls, username=s.get("username"),
                                         credential=s.get("credential")))
+        # >>> turn-private: a relay known to hand out a private address goes last
+        servers.sort(key=lambda sv: any(_turn_host(u) in _PRIVATE_TURN for u in sv.urls))
+        self.turn_first = next((_turn_host(u) for sv in servers for u in sv.urls
+                                if str(u).lower().startswith("turn")), None)
+        self.turn_count = sum(1 for sv in servers if any(str(u).lower().startswith("turn") for u in sv.urls))
         self.pc = pc = RTCPeerConnection(RTCConfiguration(iceServers=servers))
 
         # mirror the webapp's negotiated channels so its messages have a home
@@ -2615,12 +2667,15 @@ class CallSession:
         if RING and not await self._ring(loop):
             return
         # <<< ring-first
-        pc = await self._build_pc()
-        await pc.setRemoteDescription(RTCSessionDescription(sdp=self.offer_sdp, type="offer"))
-        answer = await pc.createAnswer()
-        t = time.time()
-        await pc.setLocalDescription(answer)       # gathers ICE before it returns
-        sdp = pc.localDescription.sdp
+        for attempt in range(4):
+            pc = await self._build_pc()
+            await pc.setRemoteDescription(RTCSessionDescription(sdp=self.offer_sdp, type="offer"))
+            answer = await pc.createAnswer()
+            t = time.time()
+            await pc.setLocalDescription(answer)       # gathers ICE before it returns
+            sdp = pc.localDescription.sdp
+            if not await self._private_relay(pc, sdp, attempt):
+                break
         log(f"answer ready in {time.time()-t:.1f}s, {sum(1 for l in sdp.splitlines() if l.startswith('a=candidate'))} candidates")
         self.dir.mkdir(parents=True, exist_ok=True)
         (self.dir / "offer.sdp").write_text(self.offer_sdp)
@@ -2740,11 +2795,14 @@ class CallSession:
         await self._names()
         log(f"DIALING chat {self.chat_id} ({self.chat_name})")
         loop = asyncio.get_running_loop()
-        pc = await self._build_pc()
-        offer = await pc.createOffer()
-        t = time.time()
-        await pc.setLocalDescription(offer)        # gathers ICE before it returns
-        sdp = pc.localDescription.sdp
+        for attempt in range(4):
+            pc = await self._build_pc()
+            offer = await pc.createOffer()
+            t = time.time()
+            await pc.setLocalDescription(offer)        # gathers ICE before it returns
+            sdp = pc.localDescription.sdp
+            if not await self._private_relay(pc, sdp, attempt):
+                break
         log(f"offer ready in {time.time()-t:.1f}s, {sum(1 for l in sdp.splitlines() if l.startswith('a=candidate'))} candidates")
         self.dir.mkdir(parents=True, exist_ok=True)
         (self.dir / "offer.sdp").write_text(sdp)
