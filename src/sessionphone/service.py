@@ -29,7 +29,6 @@ import subprocess
 import sys
 import time
 
-from sessionplatform import services as platform_services
 from sessionplatform.services.base import Failed as _ManagerFailed
 from sessionplatform.services.base import Unreachable as _Unreachable
 from sessionplatform.services.spec import JobSpec, render_unit
@@ -38,6 +37,8 @@ from sessionplatform.services.systemd import SystemdUser, parse_unit, unit_name
 from sessionphone import channels, displayname, paths, seat, settings
 from sessionphone.bridge import dc_env, pidfile, seatmail, stt
 from sessionphone.procname import named_python
+from sessionplatform import private as _private
+from sessionplatform import services as platform_services
 
 # every launchd label the kit ships is dev.sessionkit.<package>.<job>: the kit's label scheme
 LABEL_PREFIX = "dev.sessionkit.phone.bot"
@@ -113,8 +114,8 @@ def launch_agents_dir() -> pathlib.Path:
 
 def plist_path(name: str | None = None) -> pathlib.Path:
     """The job's file: its plist in ~/Library/LaunchAgents, or, on Linux with
-    systemd (_systemd), its user unit ~/.config/systemd/user/<label>.service."""
-    sd = _systemd()
+    systemd (_manager), its user unit ~/.config/systemd/user/<label>.service."""
+    sd = _manager()
     if sd is not None:
         return sd.job_path(label(name), pathlib.Path.home())
     return launch_agents_dir() / f"{label(name)}.plist"
@@ -308,7 +309,7 @@ def need_launchd(verb: str) -> None:
     launchd nor systemd --user, before it reads or writes anything. Its words
     name the verb and the way that works there: the bot in the foreground,
     `bot run`."""
-    if launchd() or systemd():
+    if launchd() or systemd() or windows_tasks():
         return
     if sys.platform != "darwin":
         raise NoLaunchd(f"sessionphone {verb}: needs launchd (macOS) or systemd --user (Linux); "
@@ -327,17 +328,36 @@ def systemd() -> bool:
         return False
 
 
-def _systemd() -> SystemdUser | None:
-    """The user manager the bot's job runs under on Linux, else None: launchd,
-    whose path is unchanged. launchd() is asked first, so a Mac never gets here."""
-    if launchd() or not systemd():
+def _manager():
+    """The service manager the bot's job runs under when it is not launchd:
+    systemd --user on Linux (SystemdUser), Task Scheduler on Windows
+    (sessionplatform's TaskScheduler); None on a Mac, whose launchd path is
+    unchanged, and where there is neither. launchd() is asked first, so a Mac
+    never gets here."""
+    if launchd():
         return None
-    return SystemdUser()
+    if systemd():
+        return SystemdUser()
+    if windows_tasks():
+        return platform_services.current()
+    return None
+
+
+def windows_tasks() -> bool:
+    """Can this host run the bot as a Task Scheduler task? Yes when
+    sessionplatform's pick (services.current()) is Task Scheduler (Windows)."""
+    try:
+        return type(platform_services.current()).__name__ == "TaskScheduler"
+    except platform_services.NoManager:
+        return False
 
 
 def job_word() -> str:
-    """What the bot's job is called here: "launchd job", or "systemd user unit"."""
-    return "systemd user unit" if _systemd() is not None else "launchd job"
+    """What the bot's job is called here: "launchd job", "systemd user unit" or "scheduled task"."""
+    m = _manager()
+    if m is None:
+        return "launchd job"
+    return "systemd user unit" if isinstance(m, SystemdUser) else "scheduled task"
 
 
 class UserManagerDown(RuntimeError):
@@ -507,9 +527,14 @@ def _unit_wait(sd: SystemdUser, lab: str, loaded: bool, wait_s: float) -> bool:
         _sleep(POLL_S)
 
 
-def _write_unit(sd: SystemdUser, spec: JobSpec, p: pathlib.Path) -> None:
+def _write_unit(sd, spec: JobSpec, p: pathlib.Path) -> None:
     """Write the unit at P whole, 0600 as the plist is (its Environment= names
-    the signer's socket and key), then have the user manager read it."""
+    the signer's socket and key), then have the user manager read it. Another
+    manager (Task Scheduler) writes its own job file and task, 0600 where the
+    OS has modes."""
+    if not isinstance(sd, SystemdUser):
+        sd.install(spec, pathlib.Path.home(), mode=0o600)
+        return
     tmp = p.with_name(f".{p.name}.part")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with open(fd, "w", encoding="utf-8") as fh:
@@ -517,6 +542,17 @@ def _write_unit(sd: SystemdUser, spec: JobSpec, p: pathlib.Path) -> None:
         fh.write(render_unit(spec))
     tmp.replace(p)
     sd.systemctl("daemon-reload")
+
+
+def _drop_job(sd, lab: str, p: pathlib.Path) -> None:
+    """Delete the job's file P (the caller has stopped LAB). systemd: the file
+    and a reload, as always; another manager (Task Scheduler) deletes its
+    task and files with `remove`."""
+    if isinstance(sd, SystemdUser):
+        p.unlink()
+        sd.systemctl("daemon-reload")
+    else:
+        sd.remove(lab, pathlib.Path.home())
 
 
 def _start_unit(sd: SystemdUser, j: dict, name: str, p: pathlib.Path) -> None:
@@ -633,7 +669,7 @@ def check_legacy_orphan(name: str) -> None:
     plist is gone: its env cannot be compared, so the carry-over guard cannot
     clear it. Asks launchd, so install runs it last, just before its first
     write: a refusal that comes earlier still makes no launchctl call."""
-    if _systemd() is not None:
+    if _manager() is not None:
         return                          # 0.1.0 was launchd only: no legacy job on Linux
     if legacy_plist_path(name).exists() or not _loaded(f"{domain()}/{legacy_label(name)}"):
         return
@@ -722,7 +758,7 @@ def _retire_legacy(name: str, say) -> list[str]:
     also given to SAY. Raises LegacyStillLoaded, its plist kept, if launchd
     still lists the old job BOOTOUT_WAIT_S after the bootout: a re-run, which
     is safe, retires it then."""
-    if _systemd() is not None:
+    if _manager() is not None:
         return []                       # 0.1.0 was launchd only: no legacy job on Linux
     old_label = legacy_label(name)
     target = f"{domain()}/{old_label}"
@@ -756,7 +792,7 @@ def _retire_rivals(replace, say) -> list[str]:
     plist kept, if launchd still lists it BOOTOUT_WAIT_S after the bootout:
     a re-run, which is safe, retires it then."""
     said = []
-    sd = _systemd()
+    sd = _manager()
     if sd is not None:
         for old, root in replace.items():
             line = _retire_rival_unit(sd, old, root)
@@ -805,8 +841,7 @@ def _retire_rival_unit(sd: SystemdUser, old: str, root) -> str:
                     "to repeat.")
             acts.append("stopped")
         if p.exists():
-            p.unlink()
-            sd.systemctl("daemon-reload")
+            _drop_job(sd, lab, p)
             acts.append("unit removed")
     return (f"replaced bot {old}, on the same root ({root}): systemd user unit {lab} "
             f"{', '.join(acts) if acts else 'was not installed'}")
@@ -1007,7 +1042,7 @@ def install(name: str | None = None, owner: str | None = None,
     p.parent.mkdir(parents=True, exist_ok=True)
     # launchd opens the log at the job's start and makes no folder for it
     paths.make_log_dir(pathlib.Path(j["StandardErrorPath"]).parent)
-    sd = _systemd()
+    sd = _manager()
     if sd is not None:                 # Linux: the same job, as a systemd user unit
         _start_unit(sd, j, name, p)
     else:
@@ -1073,7 +1108,7 @@ def add_owner(addr: str, path: pathlib.Path, key: str | None = None) -> bool:
     from sessionphone.account import add_caller
     if "@" not in addr.strip():
         raise ValueError(f"--owner {addr!r} is not an address (want name@domain)")
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _private.make(path.parent, parents=True, exist_ok=True)
     stamp = time.strftime("%Y-%m-%dT%H:%M:%S%z")
     return add_caller(addr, f"owner, named by `sessionphone bot install --owner`, {stamp}", path, key=key)
 
@@ -1147,7 +1182,7 @@ def write_channels(plan: tuple | None) -> channels.Entry | None:
     if plan is None:
         return None
     path, addr, note, key = plan
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _private.make(path.parent, parents=True, exist_ok=True)
     try:
         return channels.seed_owner(addr, note, path, key=key)
     except ValueError as exc:
@@ -1162,7 +1197,7 @@ def uninstall(name: str | None = None, force: bool = False) -> list[str]:
     each judged on its plist's environment, else this shell's), unless
     FORCE."""
     name = name or agent()
-    sd = _systemd()
+    sd = _manager()
     if sd is not None:
         return _uninstall_unit(sd, name, force)
     check_no_live_call([plist_path(name), legacy_plist_path(name)], os.environ, force)
@@ -1190,8 +1225,7 @@ def _uninstall_unit(sd: SystemdUser, name: str, force: bool) -> list[str]:
         if _unit_loaded(sd, lab) and sd.unload(lab).rc == 0:
             acts.append("stopped")
         if p.exists():
-            p.unlink()
-            sd.systemctl("daemon-reload")
+            _drop_job(sd, lab, p)
             acts.append("unit removed")
     return [f"removed systemd user unit {lab} ({', '.join(acts)})"] if acts else []
 
@@ -1289,7 +1323,7 @@ def last_log(name: str | None = None) -> tuple[pathlib.Path, str | None, bool]:
 def legacy_status(name: str | None = None) -> dict:
     """{label, plist, installed, loaded} of the legacy job; never raises."""
     p = legacy_plist_path(name)
-    if _systemd() is not None:          # 0.1.0 was launchd only: no legacy job on Linux
+    if _manager() is not None:          # 0.1.0 was launchd only: no legacy job on Linux
         return {"label": legacy_label(name), "plist": str(p), "installed": False, "loaded": False}
     return {"label": legacy_label(name), "plist": str(p), "installed": p.exists(),
             "loaded": _loaded(f"{domain()}/{legacy_label(name)}")}
@@ -1302,7 +1336,7 @@ def status(name: str | None = None) -> dict:
     p = plist_path(name)
     out = {"label": label(name), "plist": str(p), "installed": p.exists(), "loaded": False,
            "pid": None, "last_exit": None, "legacy": None}
-    sd = _systemd()
+    sd = _manager()
     if sd is not None:
         return _unit_status(sd, out)
     old = legacy_status(name)
