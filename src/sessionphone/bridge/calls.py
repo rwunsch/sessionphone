@@ -2467,6 +2467,7 @@ class CallSession:
             return False
         _PRIVATE_TURN.add(self.turn_first)
         log(f"relay turn:{self.turn_first} gave a private address: trying the next relay")
+        self.pc = None                  # detached first: its closing must not end the call
         try:
             await pc.close()
         except Exception as e:  # noqa: BLE001 - a new one is built either way
@@ -2528,6 +2529,8 @@ class CallSession:
         @pc.on("connectionstatechange")
         async def on_state():
             log(f"connection {pc.connectionState}")
+            if pc is not self.pc:       # >>> turn-private: a discarded try never ends the call
+                return
             if pc.connectionState == "connected" and not self.connected:
                 await self._on_connected()
             elif pc.connectionState in ("failed", "closed"):

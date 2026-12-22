@@ -21,3 +21,59 @@ def test_no_relay_at_all_is_not_a_private_relay():
 
 def test_the_turn_host_drops_port_query_and_credentials():
     assert calls._turn_host("turn:user@178.238.38.165:3478?transport=udp") == "178.238.38.165"
+
+
+# ---- a discarded first try never ends the call ----
+import asyncio
+import types
+
+from pyee.asyncio import AsyncIOEventEmitter
+
+
+class FakePC(AsyncIOEventEmitter):
+    def __init__(self, configuration=None):
+        super().__init__()
+        self.configuration = configuration
+        self.connectionState = "new"
+
+    def createDataChannel(self, label, **k):
+        return AsyncIOEventEmitter()
+
+    def addTrack(self, track):
+        pass
+
+    def getTransceivers(self):
+        return []
+
+    async def close(self):
+        self.connectionState = "closed"
+        self.emit("connectionstatechange")
+        await asyncio.sleep(0)
+
+
+def test_skipping_a_private_relay_does_not_close_the_call(monkeypatch):
+    monkeypatch.setattr(calls, "_hooks", calls.Hooks(lambda m: None, None, None))
+    monkeypatch.setattr(calls, "_call_id", None)
+    monkeypatch.setattr(calls, "RTCPeerConnection", FakePC)
+    monkeypatch.setattr(calls, "_PRIVATE_TURN", set())
+    s = object.__new__(calls.CallSession)
+    s.account = types.SimpleNamespace(ice_servers=lambda: [
+        {"urls": "turn:10.9.9.9", "username": "u", "credential": "c"},
+        {"urls": "turn:198.51.100.2", "username": "u", "credential": "c"}])
+    s.voice, s.tasks = None, []
+    ended = []
+
+    async def close(why, by_bot=False):
+        ended.append(why)
+    s.close = close
+
+    async def go():
+        pc = await s._build_pc()
+        assert s.turn_first == "10.9.9.9" and s.turn_count == 2
+        assert await s._private_relay(pc, PRIV, 0) is True
+        await asyncio.sleep(0)
+        pc2 = await s._build_pc()
+        return pc2
+    pc2 = asyncio.run(go())
+    assert ended == [], ended                       # the call is still open
+    assert s.pc is pc2 and s.turn_first == "198.51.100.2"   # the private one went last
