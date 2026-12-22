@@ -71,6 +71,7 @@ from sessionphone.bridge.calls import OUT_RATE, UNDELIVERED_LINE, PipVoiceTrack
 from sessionphone.bridge.echo import SPOOL, VOICEMODE_EVENTS, EchoGuard
 from sessionphone.web import names
 from sessionphone.web.turns import Seat, TurnFollower, resender
+from sessionplatform import private as _private
 
 IN_RATE = earleg.RATE           # 16 kHz mono: what the ears are fed
 PTIME = 0.020
@@ -502,7 +503,7 @@ class CallDesk:
                 return
             finally:
                 self.dialling = False
-            call.dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+            _private.make(call.dir, parents=True, exist_ok=True)
             call.turns = self.make_follower(call)   # the heard sizes, taken BEFORE the ears can open it
             self.registry.sessions[n] = call        # live for the legs only once it has an answer
             if call.turns is not None:

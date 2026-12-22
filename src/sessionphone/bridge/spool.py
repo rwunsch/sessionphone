@@ -74,6 +74,7 @@ import time
 from collections.abc import Callable
 
 from sessionphone.bridge import dc_env, seatmail
+from sessionplatform import private as _private
 
 # message send's kinds that heal, plus the bot's own two (seatmail: exec, timeout)
 RETRIED = frozenset({"identity", "mta", "undeliverable", "exec", "timeout"})
@@ -114,7 +115,7 @@ def call_turn(args: list[str]) -> bool:
 
 def _mkdir(d: pathlib.Path) -> pathlib.Path:
     """D, 0700 whatever the umask: it holds mail bodies. -> D."""
-    d.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _private.make(d, parents=True, exist_ok=True)
     if d.stat().st_mode & 0o077:
         d.chmod(0o700)
     return d

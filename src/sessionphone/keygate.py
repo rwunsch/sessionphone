@@ -34,6 +34,8 @@ import traceback
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from sessionplatform import private as _private
+
 # The first line of a callers file whose keys are kept by this version. A
 # comment, so every parser, old or new, skips it as data. Its one job: it
 # records that the one-time start migration (migrate) has run on this file.
@@ -283,7 +285,7 @@ def add_entry(path: pathlib.Path, addr: str, key: str | None, note: str = "") ->
         rewrite(path, {addr: key}, add_marker=False)
         settle_marker(path)
         return True
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _private.make(path.parent, parents=True, exist_ok=True)
     with open(path, "a", encoding="utf-8") as fh:
         fh.write(entry_line(addr, key, note))
     path.chmod(0o600)

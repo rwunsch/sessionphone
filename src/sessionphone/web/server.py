@@ -42,6 +42,7 @@ from websockets.frames import Frame, Opcode
 from websockets.http11 import Request, Response
 
 from sessionphone.web import enrol_qr, names, passkeys
+from sessionplatform import private as _private
 
 DEFAULT_PORT = 8775           # not 8890, 2022 or 8880, which other local services use
 RECHECK_S = 30.0              # how often a missed origin may look the tailnet name up again
@@ -315,8 +316,8 @@ class WebServer:
 
 def prepare(webdir: Path) -> None:
     """`<root>/web/`, 0700, its parents made 0700 if they are new."""
-    webdir.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    webdir.mkdir(mode=0o700, exist_ok=True)
+    _private.make(webdir.parent, parents=True, exist_ok=True)
+    _private.make(webdir, exist_ok=True)
     webdir.chmod(0o700)
 
 
