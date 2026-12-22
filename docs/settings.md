@@ -414,6 +414,7 @@ never the default profile's.
 | `DC_HEARD_CHATS` | chat ids, comma-separated | none | the chats whose calls may write the heard log |
 | `DC_HEARD_PY` | path | `~/.voicemode/bin/voicemode-heard-hook` | the hook that writes the heard log |
 | `DC_STUN_RTO` | seconds | `2.0` | the STUN retry timeout. A public relay's round trip needs more than the library's own 0.5 |
+| `DC_ANSWER_DTLS` | `passive` / empty | empty | `passive` answers an incoming call as the DTLS server (`a=setup:passive`). Empty keeps the library's choice, the DTLS client. Set it when incoming calls reach ICE but never connect, as with a caller whose answer the library cannot reach as client |
 
 `DC_BARGE_IN` and `DC_BARGE_IN_KEEP_TEXT` have no `PIP_CHAT_` alias.
 

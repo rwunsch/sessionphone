@@ -2689,7 +2689,8 @@ class CallSession:
             pc = await self._build_pc()
             await pc.setRemoteDescription(RTCSessionDescription(sdp=self.offer_sdp, type="offer"))
             answer = await pc.createAnswer()
-            answer = RTCSessionDescription(sdp=answer_sdp(answer.sdp), type="answer")   # >>> dtls-passive
+            if ANSWER_DTLS == "passive":   # >>> dtls-passive: otherwise the answer is used as made
+                answer = RTCSessionDescription(sdp=answer_sdp(answer.sdp), type="answer")
             t = time.time()
             await pc.setLocalDescription(answer)       # gathers ICE before it returns
             sdp = pc.localDescription.sdp
