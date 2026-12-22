@@ -54,6 +54,8 @@ import threading
 import unicodedata
 from collections.abc import Callable
 
+from sessionplatform import private as _private
+
 # ---- costs -------------------------------------------------------------------
 IMAGE_MAX_BYTES = 25 * 1024 * 1024   # checked with stat before any spawn
 IMAGE_MAX_PIXELS = 50_000_000        # checked by the helper from the header, before decoding (exit 5)
@@ -263,7 +265,7 @@ class ImageText:
             return binary
         tmp = bin_dir / f".{binary.name}.{os.getpid()}.tmp"
         try:
-            bin_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+            _private.make(bin_dir, parents=True, exist_ok=True)
             r = run([swiftc, "-O", str(SOURCE), "-o", str(tmp)], capture_output=True, text=True,
                     encoding="utf-8", errors="replace", timeout=BUILD_TIMEOUT_S)
         except subprocess.TimeoutExpired:

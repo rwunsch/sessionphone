@@ -61,6 +61,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 from sessionphone import paths, reach
+from sessionplatform import private as _private
 
 TOOL = "phone"
 FILE = paths.kit_settings(TOOL, f"{TOOL}.json")
@@ -669,7 +670,7 @@ def _mkdirs(d: pathlib.Path) -> None:
         missing.append(d)
         d = d.parent
     for m in reversed(missing):
-        m.mkdir(mode=0o700)
+        _private.make(m)
         m.chmod(0o700)
 
 

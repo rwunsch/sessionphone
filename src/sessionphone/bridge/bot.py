@@ -46,6 +46,7 @@ sys.argv[1:] = [a for a in sys.argv[1:] if a not in ("--record", "--no-record")]
 RECORD_CLI = (RECORD_ARGV[-1] == "--record") if RECORD_ARGV else None
 if len(sys.argv) > 1 and not os.environ.get("DC_AGENT"):
     os.environ["DC_AGENT"] = sys.argv[1]
+from sessionplatform import private as _private   # owner-only folders, Windows too
 from sessionphone.account import address, read_owner, server_choice   # the venv's rpc-server, never PATH's;
 # address: the account's own address, read the way setup reads it
 from sessionphone.procname import named_python   # runs as libexec/session-phone
@@ -532,7 +533,7 @@ def take_home_lock(home=None):
     home = pathlib.Path(dc_env.home_dir() if home is None else home)
     if _HOME_LOCK is not None and _HOME_LOCKED == home:
         return None
-    home.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _private.make(home, parents=True, exist_ok=True)
     lock = home / LOCK_NAME
     fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
     try:
@@ -1598,7 +1599,7 @@ def xdc_append(path, rec) -> None:
     made 0600 and its directory 0700. Raises OSError, a short write included.
     The writer of both DC_XDC_IN (taps) and DC_XDC_RT_IN (realtime data)."""
     line = (json.dumps(rec) + "\n").encode("utf-8")
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _private.make(path.parent, parents=True, exist_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
     try:
         wrote = os.write(fd, line)
@@ -2811,7 +2812,7 @@ def main():
     except seat.NoBox as e:
         print(f"sessionphone bot: {e}", file=sys.stderr)
         sys.exit(2)
-    OUTBOX.mkdir(parents=True, exist_ok=True, mode=0o700)   # any writer here can make the bot send
+    _private.make(OUTBOX, parents=True, exist_ok=True)   # any writer here can make the bot send
     mode, reason = seatmail.signing()       # the one rule: the mode and why, every start
     log(f"agent mail: {seatmail.setup()} send as seat {seatmail.seat()}, {mode} ({reason}), "
         f"call mails too (ids at {seatmail.id_host()}, from {host_from}), carrier {seatmail.carrier()}")

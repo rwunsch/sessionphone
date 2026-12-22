@@ -70,6 +70,7 @@ from dataclasses import dataclass, field
 from sessionphone.bridge import xdc_rt
 from sessionphone.noise import no_real_word
 from sessionphone.web import turns
+from sessionplatform import private as _private
 
 FILE = "xdc-feeds.json"     # beside the outbox: each profile's bot has its own
 FEEDS = ("heard",)          # what a feed can carry; one kind today
@@ -339,7 +340,7 @@ class XdcFeed:
                                  for b in sorted(self.feeds.values(), key=lambda b: b.mid)]}
         part = self.path.with_name(f"{self.path.name}.{os.getpid()}.part")
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            _private.make(self.path.parent, parents=True, exist_ok=True)
             fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
             try:
                 os.write(fd, (json.dumps(rec, indent=1) + "\n").encode("utf-8"))

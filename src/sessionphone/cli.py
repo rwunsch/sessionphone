@@ -43,6 +43,7 @@ from sessionphone import (
     settings,
 )
 from sessionphone.bridge import dc_env
+from sessionplatform import private as _private
 
 CTX = {"help_option_names": ["-h", "--help"]}
 
@@ -1421,7 +1422,7 @@ def app_build(name: str, out: pathlib.Path | None) -> None:
         apps.app_dir(name)                     # an unknown name is refused before anything is made
         if out is None:
             root = _dc_root()
-            root.mkdir(parents=True, exist_ok=True, mode=0o700)   # never a wider root than setup makes
+            _private.make(root, parents=True, exist_ok=True)   # never a wider root than setup makes
             out = apps.default_path(name, root)
         written = apps.build(name, out)
     except apps.UnknownApp as exc:

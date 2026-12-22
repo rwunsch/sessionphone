@@ -23,6 +23,7 @@ from deltachat_rpc_client import Account, DeltaChat, Rpc
 from sessionphone import channels, keygate, paths
 from sessionphone.bridge import dc_env
 from sessionphone.paths import NotConfigured
+from sessionplatform import private as _private
 
 
 def server_path() -> str:
@@ -76,7 +77,7 @@ def _open(create: bool = False) -> Iterator[Account]:
     if create and bot_root != paths.root():
         paths.ensure_private(create)
     paths.ensure_private(create, at=bot_root)
-    where.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _private.make(where, parents=True, exist_ok=True)
     with Rpc(accounts_dir=str(where), rpc_server_path=server_path()) as rpc:
         dc = DeltaChat(rpc)
         existing = dc.get_all_accounts()
@@ -324,7 +325,7 @@ def link(timeout: float | None = 600.0, greet: bool = True) -> dict[str, Any]:
             # >>> channels-seed: the owner is listed BEFORE the greeting
             before = channels.loose_mode(chans)
             try:
-                chans.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                _private.make(chans.parent, parents=True, exist_ok=True)
                 entry = channels.seed_owner(addr, note, chans, key=key)
                 if entry is not None:
                     tightened = before      # add() made it 0600: the CLI says so out loud

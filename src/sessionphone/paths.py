@@ -20,6 +20,8 @@ import pathlib
 import stat
 import sys
 
+from sessionplatform import private as _private
+
 # ---- exists / is_dir / is_file, the same answer on every Python -------------
 # CPython 3.14 sends Path.exists/is_dir/is_file through os.path.*, which
 # swallows EVERY OSError: below a directory this process may not search,
@@ -210,7 +212,7 @@ def make_log_dir(path: pathlib.Path) -> None:
         d = d.parent
     for d in reversed(missing):
         try:
-            d.mkdir(mode=0o700)
+            _private.make(d)
         except FileExistsError:
             pass
         else:
@@ -299,7 +301,7 @@ def ensure_private(create: bool = False, at: pathlib.Path | None = None) -> None
     """
     r = root() if at is None else at
     if create:
-        r.mkdir(parents=True, exist_ok=True, mode=0o700)
+        _private.make(r, parents=True, exist_ok=True)
         r.chmod(0o700)
         return
     if not r.exists():

@@ -40,6 +40,7 @@ import time
 from sessionphone import account as account_mod
 from sessionphone import jobs, paths
 from sessionphone.bridge import dc_env
+from sessionplatform import private as _private
 
 # exit codes: the CLI's scheme, plus the dc-* meaning of 3 and 4
 DONE, NOT_CONFIGURED, REFUSED, NOT_TAKEN, NOT_CONFIRMED = 0, 1, 2, 3, 4
@@ -260,8 +261,8 @@ def queue(value: str | None, box: pathlib.Path | None = None, acks: pathlib.Path
     refusal = jobs.check(box, job)
     if refusal:
         raise Failed(NOT_TAKEN, f"{_held_text(box)}. {refusal}")
-    box.mkdir(parents=True, exist_ok=True, mode=0o700)
-    acks.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _private.make(box, parents=True, exist_ok=True)
+    _private.make(acks, parents=True, exist_ok=True)
     f = box / f"{stem}.json"
     part = box / f"{stem}.json.part"        # not *.json: the bot never takes half a job
     part.write_text(json.dumps(job) + "\n", encoding="utf-8")
