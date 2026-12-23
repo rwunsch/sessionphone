@@ -23,6 +23,8 @@ given are duck-typed, so the tests use fakes.
 """
 from __future__ import annotations
 
+from sessionplatform import fileio as _fileio
+
 import base64
 import hashlib
 import os
@@ -475,7 +477,7 @@ def migrate_file(path: pathlib.Path, log: Callable[[str], None], plan: Callable[
         decisions = plan()
         backup = path.with_name(path.name + BACKUP_SUFFIX)
         if not paths.exists(backup):
-            fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _fileio.BINARY, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 fh.write(text)
         apply(decisions)

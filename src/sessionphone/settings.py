@@ -51,6 +51,8 @@ forgets it.
 """
 from __future__ import annotations
 
+from sessionplatform import fileio as _fileio
+
 import json
 import os
 import pathlib
@@ -649,7 +651,7 @@ def save(r: Resolved) -> bool:
         data.setdefault(BOTS, {})[r.name] = dict(sorted(new.items()))
         _mkdirs(p.parent)
         tmp = p.with_name(p.name + ".part")
-        with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w",
+        with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _fileio.BINARY, 0o600), "w",
                   encoding="utf-8") as fh:
             json.dump(data, fh, indent=2)
             fh.write("\n")
@@ -897,7 +899,7 @@ def install_schema() -> bool:
         pass
     _mkdirs(p.parent)
     tmp = p.with_name(p.name + ".part")
-    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w",
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _fileio.BINARY, 0o600), "w",
               encoding="utf-8") as fh:
         fh.write(text)
     tmp.replace(p)

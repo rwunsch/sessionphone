@@ -57,6 +57,8 @@ Standard library only, plus web/turns (light: it imports no media pack).
 """
 from __future__ import annotations
 
+from sessionplatform import fileio as _fileio
+
 import contextlib
 import json
 import os
@@ -341,7 +343,7 @@ class XdcFeed:
         part = self.path.with_name(f"{self.path.name}.{os.getpid()}.part")
         try:
             _private.make(self.path.parent, parents=True, exist_ok=True)
-            fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+            fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _fileio.NOFOLLOW | _fileio.BINARY, 0o600)
             try:
                 os.write(fd, (json.dumps(rec, indent=1) + "\n").encode("utf-8"))
                 os.fchmod(fd, 0o600)

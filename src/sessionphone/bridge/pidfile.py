@@ -32,6 +32,7 @@ launchd: the job runs the bot module itself, no wrapper between.
 `started` is dc-live's rule in Python: `bot install` and `bot uninstall` ask it
 whether the bot behind a call-live.json still runs, and since when.
 """
+from sessionplatform import fileio as _fileio
 import calendar
 import os
 import pathlib
@@ -75,7 +76,7 @@ def write(path, root, log, pid=None, run=None):
     part = path.with_name(f".{path.name}.{os.getpid()}.part")
     try:
         text = record(root, pid, run)
-        fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _fileio.BINARY, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(text)
         os.replace(part, path)

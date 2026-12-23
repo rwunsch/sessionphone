@@ -23,6 +23,8 @@ it finds, as it runs sessionphone.channels.
 """
 from __future__ import annotations
 
+from sessionplatform import fileio as _fileio
+
 import json
 import os
 import pathlib
@@ -98,7 +100,7 @@ def write_stamp(outbox: pathlib.Path, list_path: pathlib.Path | None = None,
            "version": _version(), "keys": sorted(KEYS),
            "list": str(list_path) if list_path is not None else None}
     part = path.with_name(f"{STAMP}.{os.getpid()}.part")
-    fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _fileio.NOFOLLOW | _fileio.BINARY, 0o600)
     try:
         os.write(fd, (json.dumps(rec, ensure_ascii=True, indent=1) + "\n").encode("ascii"))
         os.fchmod(fd, 0o600)

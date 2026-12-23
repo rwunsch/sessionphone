@@ -47,6 +47,7 @@ RECORD_CLI = (RECORD_ARGV[-1] == "--record") if RECORD_ARGV else None
 if len(sys.argv) > 1 and not os.environ.get("DC_AGENT"):
     os.environ["DC_AGENT"] = sys.argv[1]
 from sessionplatform import private as _private   # owner-only folders, Windows too
+from sessionplatform import fileio as _fileio   # os.open flags that run on Windows too
 from sessionphone.account import address, read_owner, server_choice   # the venv's rpc-server, never PATH's;
 # address: the account's own address, read the way setup reads it
 from sessionphone.procname import named_python   # runs as libexec/session-phone
@@ -535,7 +536,7 @@ def take_home_lock(home=None):
         return None
     _private.make(home, parents=True, exist_ok=True)
     lock = home / LOCK_NAME
-    fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
+    fd = os.open(lock, os.O_RDWR | os.O_CREAT | _fileio.BINARY, 0o600)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
@@ -1600,7 +1601,7 @@ def xdc_append(path, rec) -> None:
     The writer of both DC_XDC_IN (taps) and DC_XDC_RT_IN (realtime data)."""
     line = (json.dumps(rec) + "\n").encode("utf-8")
     _private.make(path.parent, parents=True, exist_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | _fileio.BINARY, 0o600)
     try:
         wrote = os.write(fd, line)
     finally:

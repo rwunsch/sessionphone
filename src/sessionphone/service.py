@@ -18,6 +18,8 @@ Linux, so there is no legacy job there to retire.
 """
 from __future__ import annotations
 
+from sessionplatform import fileio as _fileio
+
 import contextlib
 import json
 import os
@@ -536,7 +538,7 @@ def _write_unit(sd, spec: JobSpec, p: pathlib.Path) -> None:
         sd.install(spec, pathlib.Path.home(), mode=0o600)
         return
     tmp = p.with_name(f".{p.name}.part")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _fileio.BINARY, 0o600)
     with open(fd, "w", encoding="utf-8") as fh:
         os.fchmod(fh.fileno(), 0o600)
         fh.write(render_unit(spec))
@@ -1049,7 +1051,7 @@ def install(name: str | None = None, owner: str | None = None,
         target = f"{domain()}/{label(name)}"
         _launchctl("bootout", target)      # a reinstall replaces the old job
         tmp = p.with_suffix(".plist.part")
-        with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as fh:
+        with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _fileio.BINARY, 0o600), "wb") as fh:
             plistlib.dump(j, fh)
         tmp.replace(p)
         _bootstrap(p, target)

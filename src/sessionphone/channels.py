@@ -38,6 +38,8 @@ would refuse exits 3 even when the tool would not wait.
 """
 from __future__ import annotations
 
+from sessionplatform import fileio as _fileio
+
 import json
 import os
 import pathlib
@@ -190,7 +192,7 @@ def load(path: pathlib.Path | None = None, log: Log | None = None) -> Listing:
     # file read, with no stat-then-read race. O_NONBLOCK so a FIFO put in
     # its place cannot hang the bot; it is refused as not a regular file.
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        fd = os.open(path, os.O_RDONLY | _fileio.NONBLOCK | _fileio.BINARY)
     except FileNotFoundError:
         return Listing(path, refusal=f"NO channels file at {path}", kind="missing")
     except OSError as exc:
@@ -359,7 +361,7 @@ def add(name: str, target: str, note: str = "", path: pathlib.Path | None = None
     line = f"{name}  {norm}" + (f"  key:{key}" if key else "") + (f"  # {note}" if note else "") + "\n"
     if text and not text.endswith("\n"):
         line = "\n" + line
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | _fileio.BINARY, 0o600)
     try:
         os.write(fd, line.encode("utf-8"))
     finally:
@@ -588,7 +590,7 @@ def record_rejected(path: pathlib.Path, rec: dict, cap: int = REJECTED_CAP) -> N
         os.replace(path, path.with_name(path.name + ".1"))
     # O_NOFOLLOW: a symlink planted here is refused, never written through.
     # O_NONBLOCK: a FIFO cannot hang the bot's event thread.
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | _fileio.NOFOLLOW | _fileio.NONBLOCK | _fileio.BINARY, 0o600)
     try:
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode):

@@ -24,6 +24,8 @@ and `invite`/`qr` read it, so they show the new name. Each start logs one
 """
 from __future__ import annotations
 
+from sessionplatform import fileio as _fileio
+
 import os
 import pathlib
 
@@ -75,7 +77,7 @@ def record_replaced(root: pathlib.Path, agents) -> None:
         return
     p = replaced_path(root)
     tmp = p.with_name(p.name + ".part")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _fileio.NOFOLLOW | _fileio.BINARY, 0o600)
     try:
         os.write(fd, ("".join(f"{n}\n" for n in names)).encode())
     finally:
@@ -105,7 +107,7 @@ def forget_replaced(root: pathlib.Path) -> None:
 
 def _write_invite(p: pathlib.Path, link: str) -> None:
     tmp = p.with_name(p.name + ".part")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _fileio.NOFOLLOW | _fileio.BINARY, 0o600)
     try:
         os.write(fd, (link + "\n").encode())
     finally:

@@ -32,6 +32,8 @@ removes it, so the user's choice wins. `bot install` only says so
 """
 from __future__ import annotations
 
+from sessionplatform import fileio as _fileio
+
 import json
 import os
 import pathlib
@@ -162,7 +164,7 @@ def record_choice(cleared: bool, root: pathlib.Path | None = None) -> None:
     remove it. Raises OSError."""
     m = marker(root)
     if cleared:
-        fd = os.open(m, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        fd = os.open(m, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _fileio.NOFOLLOW | _fileio.BINARY, 0o600)
         try:
             os.write(fd, b"the bot's picture was cleared by `sessionphone avatar --clear`; "
                          b"the bot never sets the default picture while this file exists\n")
