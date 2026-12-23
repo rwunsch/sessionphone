@@ -297,7 +297,7 @@ class VoicemodeEvents:
         try:
             if os.path.getsize(path) <= self.at:
                 return out
-            with open(path, "r", errors="replace") as fh:
+            with open(path, "r", errors="replace", encoding="utf-8") as fh:
                 fh.seek(self.at)
                 lines = fh.readlines()
                 self.at = fh.tell()
@@ -454,7 +454,7 @@ class EchoGuard:
                     self._spool_at = 0
                 else:
                     return
-            with open(self.spool, "r", errors="replace") as fh:
+            with open(self.spool, "r", errors="replace", encoding="utf-8") as fh:
                 fh.seek(self._spool_at)
                 lines = fh.readlines()
                 self._spool_at = fh.tell()
@@ -572,7 +572,7 @@ def announce(text, duration, at=None, spool=SPOOL, source=None):
            "source": source or os.environ.get("CLAUDE_CODE_AGENT", "other")}
     try:
         os.makedirs(os.path.dirname(spool), exist_ok=True)
-        with open(spool, "a") as fh:
+        with open(spool, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(rec) + "\n")
     except OSError:
         pass

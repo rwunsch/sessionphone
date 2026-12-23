@@ -129,7 +129,7 @@ def setup(display_name: str, status: str = "", relay_qr: str | None = None) -> d
         account.start_io()
         link = account.get_qr_code()
         saved = dc_env.invite_file()
-        saved.write_text(link + "\n")
+        saved.write_text(link + "\n", encoding="utf-8")
         return {
             "addr": address(account),
             "displayname": display_name,
@@ -149,7 +149,7 @@ def invite() -> str:
     f = dc_env.invite_file()
     if not f.exists():
         raise NotConfigured(f"no invite at {f} - run `sessionphone setup` first")
-    return f.read_text().strip()
+    return f.read_text(encoding="utf-8").strip()
 
 
 def invite_name(link: str) -> str:

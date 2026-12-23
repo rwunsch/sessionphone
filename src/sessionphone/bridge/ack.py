@@ -17,7 +17,7 @@ def write(path, ok, detail="", log=None):
         p = pathlib.Path(path)
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_name(p.name + ".part")
-        tmp.write_text(json.dumps({"ok": bool(ok), "detail": detail}))
+        tmp.write_text(json.dumps({"ok": bool(ok), "detail": detail}), encoding="utf-8")
         tmp.replace(p)          # atomic: a reader never sees half a file
     except Exception as e:
         msg = f"ack write failed for {path}: {e}"

@@ -940,7 +940,7 @@ def tts_pcm48(text, voice=None):
             "model": TTS_MODEL, "input": text, "voice": voice or dc_env.VOICE,
             "response_format": "wav",
             "ref_audio": str(vdir / "default.wav"),
-            "ref_text": ref_txt.read_text().strip() if ref_txt.exists() else "",
+            "ref_text": ref_txt.read_text(encoding="utf-8").strip() if ref_txt.exists() else "",
             "lang_code": "auto",
         }
     # >>> tts-retry
@@ -1487,7 +1487,7 @@ def voice_map():
     """sender local part -> voice. A FILE, so adding a guest is data."""
     m = dict(DEFAULT_VOICE_MAP)
     try:
-        m.update(json.loads(VOICE_MAP_FILE.read_text()))
+        m.update(json.loads(VOICE_MAP_FILE.read_text(encoding="utf-8")))
     except FileNotFoundError:
         pass
     except Exception as e:
@@ -1513,7 +1513,7 @@ def guest_rows():
     "<type> <base64>", the comment dropped. A key column that is not a key is
     logged and the row kept address-only: it can copy, it can never be known."""
     try:
-        text = GUESTS_FILE.read_text()
+        text = GUESTS_FILE.read_text(encoding="utf-8")
     except FileNotFoundError:
         return []
     rows = []
@@ -1616,7 +1616,7 @@ def voices_file_keys():
     """The local parts voices.json names: the FILE only. DEFAULT_VOICE_MAP is
     the agent's own entry, and its own mail never reaches a trust check."""
     try:
-        m = json.loads(VOICE_MAP_FILE.read_text())
+        m = json.loads(VOICE_MAP_FILE.read_text(encoding="utf-8"))
     except Exception:
         return set()               # missing or broken: voice_map() says so
     return set(m) if isinstance(m, dict) else set()
@@ -2697,8 +2697,8 @@ class CallSession:
                 break
         log(f"answer ready in {time.time()-t:.1f}s, {sum(1 for l in sdp.splitlines() if l.startswith('a=candidate'))} candidates")
         self.dir.mkdir(parents=True, exist_ok=True)
-        (self.dir / "offer.sdp").write_text(self.offer_sdp)
-        (self.dir / "answer.sdp").write_text(sdp)
+        (self.dir / "offer.sdp").write_text(self.offer_sdp, encoding="utf-8")
+        (self.dir / "answer.sdp").write_text(sdp, encoding="utf-8")
         # >>> call-id-accept
         # The SAME bug on the answering side, measured while this fix was
         # being written:
@@ -2767,7 +2767,7 @@ class CallSession:
             part.write_text(json.dumps({
                 "call_id": self.msg_id, "chat_id": self.chat_id,
                 "dir": self.dir.name, "since": time.time(),
-                "caller": self.caller}))
+                "caller": self.caller}), encoding="utf-8")
             os.replace(part, LIVE_FILE)
         except Exception as e:
             log(f"live file write failed: {e}")
@@ -2781,7 +2781,7 @@ class CallSession:
         try:
             if not LIVE_FILE.exists():
                 return False
-            d = json.loads(LIVE_FILE.read_text())
+            d = json.loads(LIVE_FILE.read_text(encoding="utf-8"))
             if int(d.get("call_id", -1)) != int(self.msg_id if self.msg_id else -2):
                 return False            # a newer call owns the file; leave it
             LIVE_FILE.unlink()
@@ -2824,7 +2824,7 @@ class CallSession:
                 break
         log(f"offer ready in {time.time()-t:.1f}s, {sum(1 for l in sdp.splitlines() if l.startswith('a=candidate'))} candidates")
         self.dir.mkdir(parents=True, exist_ok=True)
-        (self.dir / "offer.sdp").write_text(sdp)
+        (self.dir / "offer.sdp").write_text(sdp, encoding="utf-8")
         chat = self.account.get_chat_by_id(self.chat_id)
         msg = await loop.run_in_executor(None, chat.place_outgoing_call, sdp, False)
         self.msg_id = msg.id
@@ -2835,7 +2835,7 @@ class CallSession:
 
     async def accepted(self, answer_sdp):
         log(f"ANSWERED msg {self.msg_id}")
-        (self.dir / "answer.sdp").write_text(answer_sdp)
+        (self.dir / "answer.sdp").write_text(answer_sdp, encoding="utf-8")
         await self.pc.setRemoteDescription(RTCSessionDescription(sdp=answer_sdp, type="answer"))
 
     # ---- media
@@ -2996,7 +2996,7 @@ class CallSession:
                                 preroll_s=round(clock.written / IN_RATE, 3), rate=IN_RATE,
                                 backend=self.ears.b.name, turns=EARS_TURNS, previews=PREVIEWS)
                     if st.keep:          # the clock serves the kept wav only
-                        (self.dir / CALLER_JSON).write_text(json.dumps(meta) + "\n")
+                        (self.dir / CALLER_JSON).write_text(json.dumps(meta) + "\n", encoding="utf-8")
                 for f in resampler.resample(frame):
                     pcm = f.to_ndarray().reshape(-1).astype(np.int16).tobytes()
                     # >>> recording-ears-in: this call's tape
@@ -3016,7 +3016,7 @@ class CallSession:
                 # last frame to here), not drift: measure drift from last_frame_epoch
                 meta.update(end_epoch=time.time(), last_frame_epoch=clock.last_frame,
                             audio_s=round(clock.written / IN_RATE, 3))
-                (self.dir / CALLER_JSON).write_text(json.dumps(meta) + "\n")
+                (self.dir / CALLER_JSON).write_text(json.dumps(meta) + "\n", encoding="utf-8")
             await self._ears_close()
 
     async def _ears_close(self):
@@ -3884,7 +3884,7 @@ class CallSession:
         chat (passive, both sides, on the phone) only when POST_TRANSCRIPT."""
         head, body = self.transcript_text()
         self.dir.mkdir(parents=True, exist_ok=True)
-        (self.dir / "transcript.md").write_text(f"# {head}\n\n{body}\n")
+        (self.dir / "transcript.md").write_text(f"# {head}\n\n{body}\n", encoding="utf-8")
         if POST_TRANSCRIPT:
             try:
                 if post_to_chat(self.account, self.chat_id, f"{head}\n\n{body}", "transcript post"):

@@ -739,10 +739,10 @@ def remember(mid):
     Under _SEEN_LOCK: the event thread and a held message's timer thread may
     both call it, and an id dropped here is mailed twice on the next restart."""
     with _SEEN_LOCK:
-        seen = set(SEEN.read_text().split()) if SEEN.exists() else set()
+        seen = set(SEEN.read_text(encoding="utf-8").split()) if SEEN.exists() else set()
         if str(mid) not in seen:
             seen.add(str(mid))
-            SEEN.write_text("\n".join(sorted(seen)) + "\n")
+            SEEN.write_text("\n".join(sorted(seen)) + "\n", encoding="utf-8")
 
 
 def seen(mid):
@@ -751,7 +751,7 @@ def seen(mid):
     startup sweep runs before the event thread, so a message fetched at
     start is both swept and queued as IncomingMsg."""
     with _SEEN_LOCK:
-        return SEEN.exists() and str(mid) in SEEN.read_text().split()
+        return SEEN.exists() and str(mid) in SEEN.read_text(encoding="utf-8").split()
 
 
 UNTRUSTED_FILE = " - UNTRUSTED: a stranger's file, not opened; open it only if your owner asks"
@@ -2314,7 +2314,7 @@ def sweep(account):
     # MsgsChanged waits in the client's event queue until handle_events
     # reads it. Everything else is remember()ed BEFORE it is mailed, and on
     # any failure, so a message that breaks the sweep is not retried forever.
-    seen = set(SEEN.read_text().split()) if SEEN.exists() else set()
+    seen = set(SEEN.read_text(encoding="utf-8").split()) if SEEN.exists() else set()
     try:
         for m in unseen_incoming(account):
             if str(m.id) in seen:
@@ -2914,7 +2914,7 @@ def main():
         elif CALLS:
             log(f"CALLS REFUSED: {media.calls_refused(CALLS_MISSING)}")
         if INVITE:
-            pathlib.Path(INVITE).write_text(account.get_qr_code() + "\n")
+            pathlib.Path(INVITE).write_text(account.get_qr_code() + "\n", encoding="utf-8")
             log(f"invite link written to {INVITE}")
         watch = ChannelsWatch()
         # >>> list-alert: a list that refuses every send mails the
@@ -2960,7 +2960,7 @@ def main():
                 job, done = {}, None    # a job that will not parse names no ack
                 # <<< send-ack
                 try:
-                    job = json.loads(f.read_text())
+                    job = json.loads(f.read_text(encoding="utf-8"))
                     if any(k in job for k in CALL_JOB_KEYS):
                         # one gate for every call job: calls off, or no media pack
                         why = calls_refusal(starts="hangup" not in job)

@@ -127,7 +127,7 @@ def _read(path: pathlib.Path) -> dict:
     """The record at PATH. Raises ValueError/TypeError/KeyError if it is not one
     _one() can act on: JSON, an object, args a list of strings, body a string,
     and created/next_try/attempts numbers where present."""
-    rec = json.loads(path.read_text())
+    rec = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(rec, dict):
         raise TypeError(f"a {type(rec).__name__}, not an object")
     if not isinstance(rec["args"], list) or not all(isinstance(a, str) for a in rec["args"]):
@@ -154,7 +154,7 @@ def _write_new(d: pathlib.Path, rec: dict, now: float) -> pathlib.Path:
     tmp = d / f".{os.getpid()}-{time.monotonic_ns()}.tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _fileio.BINARY, 0o600)
     try:
-        with os.fdopen(fd, "w") as fh:          # a failed write (disk full) leaves no tmp behind
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:          # a failed write (disk full) leaves no tmp behind
             fh.write(data)
         for n in range(1, 10_000):
             path = d / f"{int(now)}-{n}.json"
@@ -188,7 +188,7 @@ def _move_free(path: pathlib.Path, d: pathlib.Path) -> pathlib.Path:
 def _rewrite(path: pathlib.Path, rec: dict) -> None:
     tmp = path.with_name(f".{path.name}.tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _fileio.BINARY, 0o600)
-    with os.fdopen(fd, "w") as fh:
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write(json.dumps(rec, indent=1, ensure_ascii=True) + "\n")
     os.replace(tmp, path)
 

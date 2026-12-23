@@ -78,7 +78,7 @@ def _write_private(p: Path, text: str) -> None:
     os.chmod(p.parent, 0o700)
     tmp = p.with_suffix(".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _fileio.BINARY, 0o600)
-    with os.fdopen(fd, "w") as f:
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(text)
     os.chmod(tmp, 0o600)
     tmp.replace(p)
@@ -97,7 +97,7 @@ class Keyring:
     # ---- the store: settings webauth.py:64-79 ----
     def load(self) -> list:
         try:
-            return json.loads(self.store.read_text()).get("credentials", [])
+            return json.loads(self.store.read_text(encoding="utf-8")).get("credentials", [])
         except FileNotFoundError:
             return []
 
@@ -138,7 +138,7 @@ class Keyring:
         now = time.time() if now is None else now
         again = "run `sessionphone web enrol` on this machine for a new one"
         try:
-            rec = json.loads(self.enrol.read_text())
+            rec = json.loads(self.enrol.read_text(encoding="utf-8"))
             salt, want = rec["salt"], rec["hash"]
             expires, wrong = float(rec["expires"]), int(rec.get("wrong", 0))
         except FileNotFoundError:
