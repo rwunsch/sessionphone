@@ -524,3 +524,54 @@ def test_take_fetching_leaves_an_unmarked_entry_and_takes_no_lock(home):
     assert attach.take_fetching(home, 99) is None
     assert 1 in attach.entries(home)
     assert not (home / ".not-downloaded.lock").exists()     # an ordinary message's text: no lock file
+
+
+# ---- the Windows way: _save_paths (no dir_fd, binary writes) -----------------
+
+_BYTES = bytes(range(256)) * 3 + b"\n\r\n\n"   # every byte value, line ends included
+
+
+def _blob(tmp_path, data=_BYTES, name="blob"):
+    p = tmp_path / name
+    p.write_bytes(data)
+    return p
+
+
+def test_save_paths_copies_the_bytes_exactly(tmp_path):
+    out = attach._save_paths(_blob(tmp_path), tmp_path / "saved", 7, "5-pic.png", True)
+    assert out == tmp_path / "saved" / "chat-7" / "5-pic.png"
+    assert out.read_bytes() == _BYTES          # no 0x0A turned into 0x0D 0x0A
+    assert not list(out.parent.glob(".*.part"))
+
+
+def test_save_paths_is_idempotent_and_numbers_a_clash(tmp_path):
+    base = tmp_path / "saved"
+    first = attach._save_paths(_blob(tmp_path), base, 7, "5-pic.png", True)
+    again = attach._save_paths(_blob(tmp_path), base, 7, "5-pic.png", True)
+    other = attach._save_paths(_blob(tmp_path, b"other", "b2"), base, 7, "5-pic.png", True)
+    assert again == first
+    assert other.name == "5-pic-2.png" and other.read_bytes() == b"other"
+
+
+def test_save_paths_keeps_strangers_apart(tmp_path):
+    out = attach._save_paths(_blob(tmp_path), tmp_path / "saved", 7, "5-x.bin", False)
+    assert out == tmp_path / "saved" / attach.UNTRUSTED_DIR / "chat-7" / "5-x.bin"
+
+
+def test_save_paths_refuses_a_link_for_its_own_folder(tmp_path):
+    base = tmp_path / "saved"
+    base.mkdir()
+    (tmp_path / "elsewhere").mkdir()
+    (base / "chat-7").symlink_to(tmp_path / "elsewhere")
+    with pytest.raises(attach.Refused):
+        attach._save_paths(_blob(tmp_path), base, 7, "5-pic.png", True)
+
+
+def test_save_paths_never_writes_through_a_link_at_the_name(tmp_path):
+    base = tmp_path / "saved"
+    (base / "chat-7").mkdir(parents=True)
+    target = tmp_path / "victim"
+    target.write_bytes(b"keep")
+    (base / "chat-7" / "5-pic.png").symlink_to(target)
+    out = attach._save_paths(_blob(tmp_path), base, 7, "5-pic.png", True)
+    assert out.name == "5-pic-2.png" and target.read_bytes() == b"keep"

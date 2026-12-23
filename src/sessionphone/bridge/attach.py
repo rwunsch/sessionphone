@@ -99,6 +99,11 @@ EXT_BYTES = 16              # a longer "extension" is part of the name, cut with
 EMPTY_NAME = "file"
 DIR_MODE, FILE_MODE = 0o700, 0o600
 _CHUNK = 1 << 20
+#: Native Windows: no dir_fd, O_DIRECTORY or O_NOFOLLOW, and os.open is text
+#: mode (0x0A becomes 0x0D 0x0A) without O_BINARY. save() takes _save_paths there.
+WINDOWS = os.name == "nt"
+_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+_BINARY = getattr(os, "O_BINARY", 0)
 
 
 class Refused(OSError):
@@ -274,6 +279,8 @@ def save(blob: str | os.PathLike, save_dir: str | os.PathLike, chat_id: int, msg
     name = f"{int(msg_id)}-{safe_name(file_name)}"
     base = pathlib.Path(save_dir)
     os.makedirs(base, mode=DIR_MODE, exist_ok=True)
+    if WINDOWS:
+        return _save_paths(pathlib.Path(blob), base, chat_id, name, trusted)
     src = os.open(blob, os.O_RDONLY)
     fds: list[int] = []
     try:
@@ -296,6 +303,78 @@ def save(blob: str | os.PathLike, save_dir: str | os.PathLike, chat_id: int, msg
         for fd in reversed(fds):
             os.close(fd)
         os.close(src)
+
+
+def _linked(path: pathlib.Path) -> bool:
+    """A symlink, or a Windows junction (a folder link no symlink check sees)."""
+    return path.is_symlink() or (hasattr(os.path, "isjunction") and os.path.isjunction(path))
+
+
+def _own_dir_path(path: pathlib.Path) -> pathlib.Path:
+    """_open_own_dir by path, for Windows: made when it is not there; a link or
+    anything that is not a folder is Refused."""
+    try:
+        path.mkdir(mode=DIR_MODE)
+    except FileExistsError:
+        pass
+    if _linked(path) or not path.is_dir():
+        raise Refused(errno.ENOTDIR, f"{path.name} is not a folder of this bot's (a link, or a file)",
+                      path.name)
+    return path
+
+
+def _same_file_bytes(a: pathlib.Path, b: pathlib.Path) -> bool:
+    if a.stat().st_size != b.stat().st_size:
+        return False
+    with open(a, "rb") as fa, open(b, "rb") as fb:
+        while True:
+            x, y = fa.read(_CHUNK), fb.read(_CHUNK)
+            if x != y:
+                return False
+            if not x:
+                return True
+
+
+def _save_paths(blob: pathlib.Path, base: pathlib.Path, chat_id: int, name: str,
+                trusted: bool) -> pathlib.Path:
+    """save() by path, with save()'s rules: the bridge's own folders below BASE,
+    a link there Refused; a name already holding BLOB's bytes is that copy; a
+    name holding anything else gets -2, -3, ...; a new copy is written as
+    `.<name>.part` (exclusive, binary) and moved into place. Used on Windows,
+    which has no dir_fd; on POSIX only by its tests."""
+    base.mkdir(mode=DIR_MODE, parents=True, exist_ok=True)   # save() made it; a direct caller may not
+    folder = base
+    if not trusted:
+        folder = _own_dir_path(folder / UNTRUSTED_DIR)
+    folder = _own_dir_path(folder / f"chat-{int(chat_id)}")
+    n = 1
+    while True:
+        cand = folder / _numbered(name, n)
+        if _linked(cand) or (cand.exists() and not cand.is_file()):
+            n += 1
+            continue
+        if cand.exists():
+            if _same_file_bytes(cand, blob):
+                return save_folder(base, chat_id, trusted) / cand.name
+            n += 1
+            continue
+        part = folder / f".{cand.name}.part"
+        with contextlib.suppress(FileNotFoundError):
+            part.unlink()
+        try:
+            with open(blob, "rb") as src, open(part, "xb") as out:
+                while chunk := src.read(_CHUNK):
+                    out.write(chunk)
+                out.flush()
+                os.fsync(out.fileno())
+            with contextlib.suppress(OSError):
+                os.chmod(part, FILE_MODE)
+            os.replace(part, cand)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                part.unlink()
+            raise
+        return save_folder(base, chat_id, trusted) / cand.name
 
 
 def try_save(blob, save_dir, chat_id, msg_id, file_name, trusted=True,
@@ -332,7 +411,7 @@ def registry_path(home: str | os.PathLike) -> pathlib.Path:
 def _locked(home: str | os.PathLike) -> Iterator[None]:
     """The registry's lock, held for one read-change-write (flock: a bot that
     dies leaves no stale lock behind)."""
-    fd = os.open(pathlib.Path(home) / LOCK, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, FILE_MODE)
+    fd = os.open(pathlib.Path(home) / LOCK, os.O_RDWR | os.O_CREAT | _NOFOLLOW | _BINARY, FILE_MODE)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
         yield
@@ -355,9 +434,10 @@ def _write(home: str | os.PathLike, data: dict[str, dict]) -> None:
     """DATA to the registry, whole, 0600: written beside it, then os.replace."""
     path = registry_path(home)
     part = path.with_name(f".{REGISTRY}.{os.getpid()}.part")
-    fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, FILE_MODE)
+    fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _NOFOLLOW | _BINARY, FILE_MODE)
     try:
-        os.fchmod(fd, FILE_MODE)
+        if hasattr(os, "fchmod"):
+            os.fchmod(fd, FILE_MODE)
         os.write(fd, (json.dumps(data, indent=1, sort_keys=True) + "\n").encode("utf-8"))
     finally:
         os.close(fd)
