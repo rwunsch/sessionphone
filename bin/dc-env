@@ -46,12 +46,15 @@ esac
 # the package beside these tools, and its Python (the root, the pre-checks below)
 _DC_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 _DC_PY="$_DC_HOME/.venv/bin/python"
+[ -x "$_DC_PY" ] || _DC_PY="$_DC_HOME/.venv/Scripts/python.exe"   # a Windows venv
 # an installed package: the dc-* console script (sessionphone.dctools) names
 # the interpreter it runs on, the one that holds sessionphone (PHONE-314)
 [ -x "$_DC_PY" ] || _DC_PY="${DC_PYTHON:-}"
 # dc-env sits beside a python (an old wheel install put it in the env's bin/)
 [ -x "$_DC_PY" ] || _DC_PY="$(dirname "${BASH_SOURCE[0]}")/python"
-[ -x "$_DC_PY" ] || _DC_PY=python3
+[ -x "$_DC_PY" ] || _DC_PY="$(dirname "${BASH_SOURCE[0]}")/python.exe"   # a Windows venv's Scripts/
+# last: python3 on PATH; on Windows (Git Bash) a venv has python.exe and no python3
+[ -x "$_DC_PY" ] || case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) _DC_PY=python ;; *) _DC_PY=python3 ;; esac
 # dc_kept: dc_env.py's own answer for this shell, four lines: the bot
 # (dc_env.AGENT), where its name came from (dc_env.AGENT_FROM), the root
 # with no DC_ROOT (dc_env.ROOT: SESSIONPHONE_ROOT, else the one phone.json
