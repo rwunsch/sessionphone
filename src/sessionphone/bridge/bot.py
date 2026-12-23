@@ -541,7 +541,7 @@ def take_home_lock(home=None):
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         try:
-            holder = os.pread(fd, 32, 0).decode("ascii", "replace").strip() or "unknown"
+            holder = _fileio.pread(fd, 32, 0).decode("ascii", "replace").strip() or "unknown"
         finally:
             os.close(fd)
         return (f"another bot (pid {holder}) already runs on {home}: it holds {lock}. Two bots on one "
@@ -549,7 +549,7 @@ def take_home_lock(home=None):
                 f"(`sessionphone bot status` names its job), or give this bot a home of its own: "
                 f"DC_PROFILE=NAME, or another DC_ROOT.")
     os.ftruncate(fd, 0)
-    os.pwrite(fd, f"{os.getpid()}\n".encode(), 0)
+    _fileio.pwrite(fd, f"{os.getpid()}\n".encode(), 0)
     if _HOME_LOCK is not None:       # another home locked earlier in this process: let it go
         os.close(_HOME_LOCK)
     _HOME_LOCK, _HOME_LOCKED = fd, home
