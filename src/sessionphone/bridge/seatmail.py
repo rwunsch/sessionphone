@@ -134,7 +134,7 @@ def key_seat(pub: str | os.PathLike) -> tuple[str | None, str]:
     writes it. Any other form is no answer: the check fails closed."""
     path = pathlib.Path(pub).expanduser()
     try:
-        words = path.read_text().split()
+        words = path.read_text(encoding="utf-8").split()
     except (OSError, UnicodeDecodeError) as e:
         return None, f"DC_SIGNER_PUB={pub} cannot be read: {type(e).__name__}: {e}"
     comment = " ".join(words[2:])

@@ -189,7 +189,7 @@ def read_caller_entries(path: pathlib.Path, log: Callable[[str], None] | None = 
     if not paths.exists(path):      # not Path.exists: on 3.14 an unreadable file would read "nobody"
         return []
     out = []
-    for n, line in enumerate(path.read_text().splitlines(), 1):
+    for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         got = parse_caller_line(line)
         if isinstance(got, str):
             if log:
@@ -206,7 +206,7 @@ def marked(text: str) -> bool:
 
 def is_marked(path: pathlib.Path) -> bool:
     from sessionphone import paths
-    return paths.exists(path) and marked(path.read_text())
+    return paths.exists(path) and marked(path.read_text(encoding="utf-8"))
 
 
 def entry_line(addr: str, key: str | None, note: str = "") -> str:
@@ -229,7 +229,7 @@ def rewrite(path: pathlib.Path, pins: dict[str, str], add_marker: bool) -> None:
     marker on top if it is missing. Every other byte is kept: comments,
     notes, order, ignored lines. Atomic: a 0600 temp file beside it, then
     os.replace. Raises OSError, the file untouched."""
-    text = path.read_text() if path.exists() else ""
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
     lines = text.splitlines(keepends=True)
     out = []
     for line in lines:
@@ -466,7 +466,7 @@ def migrate_file(path: pathlib.Path, log: Callable[[str], None], plan: Callable[
     try:
         if not paths.exists(path):
             return None
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         if marked(text):
             return None
         mode = stat.S_IMODE(os.stat(path).st_mode)

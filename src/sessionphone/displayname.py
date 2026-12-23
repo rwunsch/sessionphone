@@ -89,7 +89,7 @@ def read_replaced(root: pathlib.Path) -> tuple[str, ...]:
     """The agents the last --replace retired, or () when there is no record
     (or it cannot be read: then no old name is taken as a default)."""
     try:
-        text = replaced_path(root).read_text()
+        text = replaced_path(root).read_text(encoding="utf-8")
     except OSError:
         return ()
     return tuple(n.strip().lower() for n in text.splitlines() if n.strip())
@@ -118,7 +118,7 @@ def _write_invite(p: pathlib.Path, link: str) -> None:
 def _saved_name(p: pathlib.Path) -> str | None:
     """The `n=` of the invite saved at P; None when there is none to read."""
     try:
-        return account_mod.invite_name(p.read_text().strip())
+        return account_mod.invite_name(p.read_text(encoding="utf-8").strip())
     except OSError:
         return None
 
