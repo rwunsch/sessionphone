@@ -25,7 +25,8 @@ at read time.
 """
 import os, re, subprocess, sys, time
 import signal
-signal.signal(signal.SIGPIPE, signal.SIG_DFL)   # `dc-log | head` ends quietly, not with a traceback
+if hasattr(signal, "SIGPIPE"):   # Windows has none
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)   # `dc-log | head` ends quietly, not with a traceback
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent   # bin/ in a checkout; sessionphone/dcbin/ when installed
