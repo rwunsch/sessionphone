@@ -23,7 +23,7 @@ it finds, as it runs sessionphone.channels.
 """
 from __future__ import annotations
 
-from sessionplatform import fileio as _fileio
+from sessionphone import _fileio
 
 import json
 import os

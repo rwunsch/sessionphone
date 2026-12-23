@@ -51,7 +51,7 @@ forgets it.
 """
 from __future__ import annotations
 
-from sessionplatform import fileio as _fileio
+from sessionphone import _fileio
 
 import json
 import os
@@ -63,7 +63,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 from sessionphone import paths, reach
-from sessionplatform import private as _private
+from sessionphone import _private
 
 TOOL = "phone"
 FILE = paths.kit_settings(TOOL, f"{TOOL}.json")

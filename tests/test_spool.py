@@ -314,7 +314,7 @@ def test_a_failed_spool_write_leaves_no_tmp_behind(rig, monkeypatch):
         def write(self, _):
             raise OSError(28, "No space left on device")
 
-    monkeypatch.setattr(spool.os, "fdopen", lambda fd, mode: Full(real(fd, mode)))
+    monkeypatch.setattr(spool.os, "fdopen", lambda fd, mode, **kw: Full(real(fd, mode, **kw)))
     with pytest.raises(OSError):
         rig.spool.keep(seatmail.Sent(False, "x", kind="mta", args=["send"]), "b")
     assert list(rig.dir.iterdir()) == []

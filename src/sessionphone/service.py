@@ -18,7 +18,7 @@ Linux, so there is no legacy job there to retire.
 """
 from __future__ import annotations
 
-from sessionplatform import fileio as _fileio
+from sessionphone import _fileio
 
 import contextlib
 import json
@@ -39,7 +39,7 @@ from sessionplatform.services.systemd import SystemdUser, parse_unit, unit_name
 from sessionphone import channels, displayname, paths, seat, settings
 from sessionphone.bridge import dc_env, pidfile, seatmail, stt
 from sessionphone.procname import named_python
-from sessionplatform import private as _private
+from sessionphone import _private
 from sessionplatform import services as platform_services
 
 # every launchd label the kit ships is dev.sessionkit.<package>.<job>: the kit's label scheme

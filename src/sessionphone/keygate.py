@@ -23,7 +23,7 @@ given are duck-typed, so the tests use fakes.
 """
 from __future__ import annotations
 
-from sessionplatform import fileio as _fileio
+from sessionphone import _fileio
 
 import base64
 import hashlib
@@ -36,7 +36,7 @@ import traceback
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from sessionplatform import private as _private
+from sessionphone import _private
 
 # The first line of a callers file whose keys are kept by this version. A
 # comment, so every parser, old or new, skips it as data. Its one job: it

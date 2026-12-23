@@ -67,7 +67,7 @@ The channels alert keeps its own retry (listalert.ALERT_RETRY_S).
 """
 from __future__ import annotations
 
-from sessionplatform import fileio as _fileio
+from sessionphone import _fileio
 
 import json
 import os
@@ -76,7 +76,7 @@ import time
 from collections.abc import Callable
 
 from sessionphone.bridge import dc_env, seatmail
-from sessionplatform import private as _private
+from sessionphone import _private
 
 # message send's kinds that heal, plus the bot's own two (seatmail: exec, timeout)
 RETRIED = frozenset({"identity", "mta", "undeliverable", "exec", "timeout"})

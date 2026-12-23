@@ -32,7 +32,7 @@ removes it, so the user's choice wins. `bot install` only says so
 """
 from __future__ import annotations
 
-from sessionplatform import fileio as _fileio
+from sessionphone import _fileio
 
 import json
 import os
@@ -42,7 +42,7 @@ import time
 from sessionphone import account as account_mod
 from sessionphone import jobs, paths
 from sessionphone.bridge import dc_env
-from sessionplatform import private as _private
+from sessionphone import _private
 
 # exit codes: the CLI's scheme, plus the dc-* meaning of 3 and 4
 DONE, NOT_CONFIGURED, REFUSED, NOT_TAKEN, NOT_CONFIRMED = 0, 1, 2, 3, 4

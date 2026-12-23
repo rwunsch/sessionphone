@@ -43,7 +43,7 @@ says how many. The ok reply carries ``wav_s`` too. At the defaults (no
 DC_EARS) no caller-call.wav is written, but the count is the same: seconds
 of the call's audio served before the tap began, silence for DTX included.
 """
-from sessionplatform import fileio as _fileio
+from sessionphone import _fileio
 import asyncio
 import json
 import os

@@ -32,7 +32,7 @@ launchd: the job runs the bot module itself, no wrapper between.
 `started` is dc-live's rule in Python: `bot install` and `bot uninstall` ask it
 whether the bot behind a call-live.json still runs, and since when.
 """
-from sessionplatform import fileio as _fileio
+from sessionphone import _fileio
 import calendar
 import os
 import pathlib

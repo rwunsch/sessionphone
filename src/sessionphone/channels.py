@@ -38,7 +38,7 @@ would refuse exits 3 even when the tool would not wait.
 """
 from __future__ import annotations
 
-from sessionplatform import fileio as _fileio
+from sessionphone import _fileio
 
 import json
 import os

@@ -43,7 +43,7 @@ from sessionphone import (
     settings,
 )
 from sessionphone.bridge import dc_env
-from sessionplatform import private as _private
+from sessionphone import _private
 
 CTX = {"help_option_names": ["-h", "--help"]}
 

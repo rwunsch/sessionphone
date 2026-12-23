@@ -54,7 +54,7 @@ import threading
 import unicodedata
 from collections.abc import Callable
 
-from sessionplatform import private as _private
+from sessionphone import _private
 
 # ---- costs -------------------------------------------------------------------
 IMAGE_MAX_BYTES = 25 * 1024 * 1024   # checked with stat before any spawn
