@@ -131,7 +131,7 @@ def held(root: pathlib.Path, plist_envs: list[dict]) -> Iterator[None]:
                 try:
                     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except OSError:
-                    holder = os.pread(fd, 32, 0).decode("ascii", "replace").strip() or "unknown"
+                    holder = _fileio.pread(fd, 32, 0).decode("ascii", "replace").strip() or "unknown"
                     raise Refused(f"a bot (pid {holder}) runs on {home}: it holds {lock}. Stop it "
                                   "first (`sessionphone bot uninstall`, or Ctrl-C a `bot run`). "
                                   "Nothing was moved.") from None
