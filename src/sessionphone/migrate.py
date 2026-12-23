@@ -33,6 +33,8 @@ step it would take, the account's new path included, and changes nothing.
 """
 from __future__ import annotations
 
+from sessionplatform import fileio as _fileio
+
 import contextlib
 import errno
 from sessionplatform import locks as fcntl
@@ -121,7 +123,7 @@ def held(root: pathlib.Path, plist_envs: list[dict]) -> Iterator[None]:
             lock = home / LOCK_NAME
             if lock.exists():
                 try:
-                    fd = os.open(lock, os.O_RDONLY)
+                    fd = os.open(lock, os.O_RDONLY | _fileio.BINARY)
                 except OSError as exc:
                     raise Refused(f"{lock} cannot be read ({exc}), so whether a bot runs on {home} "
                                   "cannot be told. Nothing was moved.") from None
@@ -217,7 +219,7 @@ def write_plist(p: pathlib.Path, data: dict) -> None:
     """Write DATA to P whole (a temp file renamed in), keeping P's mode."""
     mode = stat.S_IMODE(p.stat().st_mode)
     part = p.with_name(f".{p.name}.{os.getpid()}.part")
-    fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _fileio.BINARY, mode)
     try:
         with os.fdopen(fd, "wb") as fh:
             plistlib.dump(data, fh)

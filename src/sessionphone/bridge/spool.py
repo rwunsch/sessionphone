@@ -67,6 +67,8 @@ The channels alert keeps its own retry (listalert.ALERT_RETRY_S).
 """
 from __future__ import annotations
 
+from sessionplatform import fileio as _fileio
+
 import json
 import os
 import pathlib
@@ -150,7 +152,7 @@ def _write_new(d: pathlib.Path, rec: dict, now: float) -> pathlib.Path:
     _mkdir(d)
     data = json.dumps(rec, indent=1, ensure_ascii=True) + "\n"
     tmp = d / f".{os.getpid()}-{time.monotonic_ns()}.tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _fileio.BINARY, 0o600)
     try:
         with os.fdopen(fd, "w") as fh:          # a failed write (disk full) leaves no tmp behind
             fh.write(data)
@@ -185,7 +187,7 @@ def _move_free(path: pathlib.Path, d: pathlib.Path) -> pathlib.Path:
 
 def _rewrite(path: pathlib.Path, rec: dict) -> None:
     tmp = path.with_name(f".{path.name}.tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _fileio.BINARY, 0o600)
     with os.fdopen(fd, "w") as fh:
         fh.write(json.dumps(rec, indent=1, ensure_ascii=True) + "\n")
     os.replace(tmp, path)

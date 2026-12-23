@@ -21,6 +21,8 @@ visitor could be any device on the tailnet.
 """
 from __future__ import annotations
 
+from sessionplatform import fileio as _fileio
+
 import base64
 import hashlib
 import hmac
@@ -75,7 +77,7 @@ def _write_private(p: Path, text: str) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
     os.chmod(p.parent, 0o700)
     tmp = p.with_suffix(".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _fileio.BINARY, 0o600)
     with os.fdopen(fd, "w") as f:
         f.write(text)
     os.chmod(tmp, 0o600)

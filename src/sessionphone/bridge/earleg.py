@@ -43,6 +43,7 @@ says how many. The ok reply carries ``wav_s`` too. At the defaults (no
 DC_EARS) no caller-call.wav is written, but the count is the same: seconds
 of the call's audio served before the tap began, silence for DTX included.
 """
+from sessionplatform import fileio as _fileio
 import asyncio
 import json
 import os
@@ -118,7 +119,7 @@ def _tap_row(s, row):
         return
     try:
         path = pathlib.Path(d) / "ear-taps.jsonl"
-        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | _fileio.BINARY, 0o600)
         try:
             os.write(fd, (json.dumps({"t": round(time.time(), 3), **row}) + "\n").encode())
         finally:
