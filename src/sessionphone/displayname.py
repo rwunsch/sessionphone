@@ -24,7 +24,7 @@ and `invite`/`qr` read it, so they show the new name. Each start logs one
 """
 from __future__ import annotations
 
-from sessionplatform import fileio as _fileio
+from sessionphone import _fileio
 
 import os
 import pathlib

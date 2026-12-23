@@ -57,7 +57,7 @@ Standard library only, plus web/turns (light: it imports no media pack).
 """
 from __future__ import annotations
 
-from sessionplatform import fileio as _fileio
+from sessionphone import _fileio
 
 import contextlib
 import json
@@ -72,7 +72,7 @@ from dataclasses import dataclass, field
 from sessionphone.bridge import xdc_rt
 from sessionphone.noise import no_real_word
 from sessionphone.web import turns
-from sessionplatform import private as _private
+from sessionphone import _private
 
 FILE = "xdc-feeds.json"     # beside the outbox: each profile's bot has its own
 FEEDS = ("heard",)          # what a feed can carry; one kind today

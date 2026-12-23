@@ -20,7 +20,7 @@ import pathlib
 import stat
 import sys
 
-from sessionplatform import private as _private
+from sessionphone import _private
 
 # ---- exists / is_dir / is_file, the same answer on every Python -------------
 # CPython 3.14 sends Path.exists/is_dir/is_file through os.path.*, which

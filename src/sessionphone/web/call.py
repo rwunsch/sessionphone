@@ -71,7 +71,7 @@ from sessionphone.bridge.calls import OUT_RATE, UNDELIVERED_LINE, PipVoiceTrack
 from sessionphone.bridge.echo import SPOOL, VOICEMODE_EVENTS, EchoGuard
 from sessionphone.web import names
 from sessionphone.web.turns import Seat, TurnFollower, resender
-from sessionplatform import private as _private
+from sessionphone import _private
 
 IN_RATE = earleg.RATE           # 16 kHz mono: what the ears are fed
 PTIME = 0.020

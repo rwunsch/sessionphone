@@ -33,7 +33,7 @@ step it would take, the account's new path included, and changes nothing.
 """
 from __future__ import annotations
 
-from sessionplatform import fileio as _fileio
+from sessionphone import _fileio
 
 import contextlib
 import errno

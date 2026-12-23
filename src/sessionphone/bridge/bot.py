@@ -46,8 +46,8 @@ sys.argv[1:] = [a for a in sys.argv[1:] if a not in ("--record", "--no-record")]
 RECORD_CLI = (RECORD_ARGV[-1] == "--record") if RECORD_ARGV else None
 if len(sys.argv) > 1 and not os.environ.get("DC_AGENT"):
     os.environ["DC_AGENT"] = sys.argv[1]
-from sessionplatform import private as _private   # owner-only folders, Windows too
-from sessionplatform import fileio as _fileio   # os.open flags that run on Windows too
+from sessionphone import _private   # owner-only folders, Windows too
+from sessionphone import _fileio   # os.open flags that run on Windows too
 from sessionphone.account import address, read_owner, server_choice   # the venv's rpc-server, never PATH's;
 # address: the account's own address, read the way setup reads it
 from sessionphone.procname import named_python   # runs as libexec/session-phone

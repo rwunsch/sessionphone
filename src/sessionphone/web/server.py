@@ -42,7 +42,7 @@ from websockets.frames import Frame, Opcode
 from websockets.http11 import Request, Response
 
 from sessionphone.web import enrol_qr, names, passkeys
-from sessionplatform import private as _private
+from sessionphone import _private
 
 DEFAULT_PORT = 8775           # not 8890, 2022 or 8880, which other local services use
 RECHECK_S = 30.0              # how often a missed origin may look the tailnet name up again

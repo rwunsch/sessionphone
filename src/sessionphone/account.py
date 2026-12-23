@@ -23,7 +23,7 @@ from deltachat_rpc_client import Account, DeltaChat, Rpc
 from sessionphone import channels, keygate, paths
 from sessionphone.bridge import dc_env
 from sessionphone.paths import NotConfigured
-from sessionplatform import private as _private
+from sessionphone import _private
 
 
 def server_path() -> str:
