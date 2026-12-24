@@ -1003,7 +1003,7 @@ dc-xdc-realtime [--profile public] --advertise MSG_ID
 
 ### The Guide Trail app: `sessionphone app`
 
-sessionphone ships one webxdc app, the **Guide Trail**: a black page that
+sessionphone ships two webxdc apps. The first, the **Guide Trail**, is a black page that
 shows a conversation's words as they are spoken. It is package data, so an
 installed bot host has it without a checkout.
 [Mini apps][mini-apps] walks through building, sending and feeding it.
@@ -1030,6 +1030,38 @@ sessionphone app build guide-trail [-o PATH]   # build the .xdc, print its path
 - A trail opened mid-conversation starts empty: realtime data reaches only
   the peers that have the app open when it is sent.
 - `icon.png` is the icon from the app's first prototype.
+
+### The Questions app
+
+The second app, `questions`, puts a session's numbered questions on the
+phone and sends each tap back. Build and send it like the Guide Trail
+(`sessionphone app build questions`), then give it the questions as a status
+update with `dc-xdc-update MSG JSON`:
+
+```json
+{"kind": "questions-state", "set": "S1", "title": "…", "note": "…", "all_rec": "yes",
+ "items": [{"n": 1, "text": "…", "rec": "Yes, it can be undone"}]}
+```
+
+- Each question has **Yes** and **No**, or its own named choices when the item
+  carries `"options": ["A", "B", ...]` (its `rec` names one of them), then
+  **Explain**, and a text field with **Send** for a free answer. A tap goes back
+  as `{"kind": "answer", "set": S, "n": N, "value": V}`: V is `yes`, `no`, one of
+  the options, `explain` ("tell me more first": the asking session explains and
+  asks again), or `text`, with the written answer in `"text"`.
+- **Rest as recommended**, **Rest yes** and **Rest no** answer only the
+  questions not tapped yet, each as its own `answer`; an Explain is left as
+  it is. "As recommended" takes a question's `rec`: among its options, the one
+  `rec` names (same text, any case, or the one it starts with); without options,
+  yes or no when `rec` starts with one, else the set's `all_rec` for a question
+  with no `rec`. A question with none of these stays open, and the page says how
+  many still need the person. **Rest yes** and **Rest no** leave out questions
+  whose options are not yes and no.
+- The newest `questions-state` wins and clears the taps on the page. Cards
+  sent before this version sent `{"kind": "answer-all", "set": S, "value": V}`;
+  the page still shows those when it reads them.
+- The bot writes every tap to the file `DC_XDC_IN` names (one JSON line each),
+  so a session can read the answers without the phone.
 
 ### The heard feed: `dc-xdc-realtime --feed`
 

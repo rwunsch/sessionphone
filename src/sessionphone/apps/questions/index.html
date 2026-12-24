@@ -8,22 +8,56 @@ h1{font-size:18px;margin:0 0 4px} .sub{color:#aaa;font-size:13px;margin-bottom:1
 .q{border:1px solid #333;border-radius:10px;padding:10px;margin:10px 0}
 .q .t{font-weight:600} .q .r{color:#9cf;font-size:14px;margin:4px 0 8px}
 button{font:inherit;border:0;border-radius:8px;padding:9px 14px;margin:2px 6px 2px 0;background:#333;color:#eee}
-button.yes.on{background:#2a7a3a} button.no.on{background:#8a2c2c}
+button.on{background:#2a5a8a} button.yes.on{background:#2a7a3a} button.no.on{background:#8a2c2c} button.explain.on{background:#8a6a1c}
+.txt{display:flex;gap:6px;margin-top:6px} .txt input{flex:1;font:inherit;padding:8px;border-radius:8px;border:1px solid #444;background:#1b1b1b;color:#eee}
 .all{position:sticky;bottom:0;background:#111;padding:10px 0;border-top:1px solid #333;margin-top:12px}
 .all button.rec{background:#2a5a8a} .sent{color:#8f8;font-size:14px;margin-top:6px} .empty{color:#aaa}
 </style></head><body>
 <h1 id="title">Questions</h1><div class="sub" id="sub"></div>
 <div id="list"><p class="empty">Waiting for questions…</p></div>
 <div class="all" id="all" hidden>
-  <button class="rec" id="yesall"></button><button id="noall">No to all</button>
+  <button class="rec" id="restrec">Rest as recommended</button><button id="restyes">Rest yes</button><button id="restno">Rest no</button>
   <div class="sent" id="sent"></div>
 </div>
 <script>
-// Questions come in a status update {kind:"questions-state", set, title, note, items:[{n, text, rec}]};
-// the newest one wins. Every tap goes back as {kind:"answer", set, n, value} or {kind:"answer-all", set, value}.
+// Questions come in a status update {kind:"questions-state", set, title, note, all_rec, items:[{n, text, rec, options?}]};
+// options: named choices shown as buttons instead of Yes/No (rec = one of them).
+// the newest one wins. Every tap goes back as {kind:"answer", set, n, value}, value "yes", "no" or "explain"
+// (explain: "tell me more first", so the asking session explains and asks again).
+// The "Rest" buttons answer only the questions not tapped yet, each as its own {kind:"answer"};
+// an Explain stays as it is. Older cards sent {kind:"answer-all", set, value}: still shown when read.
 // Payload strings reach the page through textContent only.
-let qs = null; const chosen = {};
+let qs = null; const chosen = {}; const texts = {};
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const LABEL = {yes: "Yes", no: "No", explain: "Explain"};
+// BEGIN-LOGIC (tests/test_apps.py runs this part under node)
+// A question's recommendation as "yes" or "no", else null: its rec text starting with yes/no
+// ("Yes, because…", "no"), else the set's all_rec when the question has no rec of its own.
+function recValue(it, allRec) {
+  if (Array.isArray(it.options) && it.options.length) {
+    // named choices: the rec is one of them (same text, any case), else it names none
+    const r = String(it.rec || "").trim().toLowerCase();
+    return it.options.find(o => String(o).toLowerCase() === r)
+        || it.options.find(o => r && r.startsWith(String(o).toLowerCase())) || null;
+  }
+  const m = /^\s*(yes|no)\b/i.exec(String(it.rec || ""));
+  if (m) return m[1].toLowerCase();
+  if (!it.rec && (allRec === "yes" || allRec === "no")) return allRec;
+  return null;
+}
+// The answers a "Rest" button sends: [n, value] for every question with no answer yet.
+// mode "rec" uses each question's recommendation and skips one that has none.
+function rest(items, chosenNow, mode, allRec) {
+  const out = [];
+  for (const it of items || []) {
+    if (chosenNow[it.n]) continue;
+    const v = mode === "rec" ? recValue(it, allRec) : mode;
+    const opts = Array.isArray(it.options) && it.options.length ? it.options : ["yes", "no"];
+    if (v && opts.includes(v)) out.push([it.n, v]);
+  }
+  return out;
+}
+// END-LOGIC
 function tap(payload, info) { window.webxdc.sendUpdate({payload}, info); }
 function show() {
   const list = document.getElementById("list"); list.replaceChildren();
@@ -32,29 +66,47 @@ function show() {
   for (const it of qs.items || []) {
     const box = el("div", "q"); box.append(el("div", "t", it.n + ". " + it.text));
     if (it.rec) box.append(el("div", "r", "Recommended: " + it.rec));
-    for (const v of ["yes", "no"]) {
-      const b = el("button", v + (chosen[it.n] === v ? " on" : ""), v === "yes" ? "Yes" : "No");
+    const opts = Array.isArray(it.options) && it.options.length ? it.options.map(String) : ["yes", "no"];
+    for (const v of [...opts, "explain"]) {
+      const b = el("button", (LABEL[v] ? v : "opt") + (chosen[it.n] === v ? " on" : ""), LABEL[v] || v);
       b.onclick = () => { chosen[it.n] = v; tap({kind: "answer", set: qs.set, n: it.n, value: v}, "Q" + it.n + ": " + v); show(); };
       box.append(b);
     }
+    // a free-text answer: {kind:"answer", value:"text", text}; shown back as text only
+    const row = el("div", "txt"), inp = el("input"), send = el("button", chosen[it.n] === "text" ? "on" : "", "Send");
+    inp.placeholder = "Or write an answer";
+    if (texts[it.n]) inp.value = texts[it.n];
+    send.onclick = () => {
+      const t = inp.value.trim(); if (!t) return;
+      chosen[it.n] = "text"; texts[it.n] = t;
+      tap({kind: "answer", set: qs.set, n: it.n, value: "text", text: t}, "Q" + it.n + ": " + t.slice(0, 60)); show();
+    };
+    row.append(inp, send); box.append(row);
     list.append(box);
   }
+  const open = (qs.items || []).filter(it => !chosen[it.n]).length;
   const all = document.getElementById("all"); all.hidden = !(qs.items || []).length;
-  document.getElementById("yesall").textContent = qs.all_rec === "no" ? "Yes to all" : "Yes to all (recommended)";
-  document.getElementById("noall").textContent = qs.all_rec === "no" ? "No to all (recommended)" : "No to all";
+  for (const id of ["restrec", "restyes", "restno"]) document.getElementById(id).disabled = !open;
 }
-function all(v) {
-  for (const it of qs.items || []) chosen[it.n] = v;
-  tap({kind: "answer-all", set: qs.set, value: v}, (v === "yes" ? "Yes" : "No") + " to all");
-  show(); document.getElementById("sent").textContent = "Sent: " + (v === "yes" ? "Yes" : "No") + " to all";
+function restTap(mode) {
+  const answers = rest(qs.items, chosen, mode, qs.all_rec);
+  for (const [n, v] of answers) { chosen[n] = v; tap({kind: "answer", set: qs.set, n, value: v}, "Q" + n + ": " + v); }
+  show();
+  const said = mode === "rec" ? "as recommended" : LABEL[mode].toLowerCase();
+  const left = (qs.items || []).filter(it => !chosen[it.n]).length;
+  document.getElementById("sent").textContent = (answers.length ? "Sent " + answers.length + " " + said : "Nothing sent " + said)
+    + (left ? "; " + left + " without a recommendation still need you" : "");
 }
-document.getElementById("yesall").onclick = () => all("yes");
-document.getElementById("noall").onclick = () => all("no");
+document.getElementById("restrec").onclick = () => restTap("rec");
+document.getElementById("restyes").onclick = () => restTap("yes");
+document.getElementById("restno").onclick = () => restTap("no");
 window.webxdc.setUpdateListener(u => {
   const p = u.payload;
   if (!p || typeof p !== "object") return;
-  if (p.kind === "questions-state") { qs = p; for (const k in chosen) delete chosen[k]; show(); }
-  else if (qs && p.set === qs.set && p.kind === "answer" && u.serial) { chosen[p.n] = p.value; show(); }
+  if (p.kind === "questions-state") { qs = p; for (const k in chosen) delete chosen[k]; for (const k in texts) delete texts[k]; show(); }
+  else if (qs && p.set === qs.set && p.kind === "answer" && u.serial) {
+    chosen[p.n] = p.value; if (p.value === "text" && typeof p.text === "string") texts[p.n] = p.text; show();
+  }
   else if (qs && p.set === qs.set && p.kind === "answer-all") { for (const it of qs.items || []) chosen[it.n] = p.value; show(); }
 }, 0);
 </script>

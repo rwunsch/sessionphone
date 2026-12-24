@@ -209,7 +209,47 @@ def test_the_questions_app_taps_are_answers_and_its_questions_a_state():
     html = QUESTIONS.read_text(encoding="utf-8")
     # its questions arrive as a state update (never mailed or filed as a tap); taps go back as answers
     assert '"questions-state"' in html
-    assert 'kind: "answer"' in html and 'kind: "answer-all"' in html
+    assert 'kind: "answer"' in html
+    assert '"answer-all"' in html          # older cards' taps are still shown when read
+    assert 'kind: "answer-all"' not in html  # this card never sends one: "Rest" sends single answers
+
+
+def _logic(call: str):
+    """Run the app's BEGIN-LOGIC..END-LOGIC functions under node and return CALL's JSON result."""
+    import json, shutil, subprocess
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    html = QUESTIONS.read_text(encoding="utf-8")
+    logic = html.split("// BEGIN-LOGIC", 1)[1].split("\n", 1)[1].split("// END-LOGIC", 1)[0]
+    out = subprocess.run([node, "-e", logic + f"\nprocess.stdout.write(JSON.stringify({call}));"],
+                         capture_output=True, text=True, timeout=30, check=True).stdout
+    return json.loads(out)
+
+
+ITEMS = [{"n": 1, "text": "a", "rec": "Yes, it is undoable"}, {"n": 2, "text": "b", "rec": "no"},
+         {"n": 3, "text": "c"}, {"n": 4, "text": "d", "rec": "Your call"}, {"n": 5, "text": "e", "rec": "yes"}]
+
+
+def test_every_question_offers_explain_and_it_goes_back_as_an_answer():
+    html = QUESTIONS.read_text(encoding="utf-8")
+    assert ': ["yes", "no"];' in html and '[...opts, "explain"]' in html   # Yes/No unless options name others
+
+
+def test_rest_as_recommended_uses_each_questions_own_recommendation_and_skips_answered_ones():
+    chosen = {"5": "explain", "2": "yes"}   # tapped already: left alone, an Explain too
+    assert _logic(f"rest({ITEMS!r}, {chosen!r}, 'rec', 'yes')".replace("'", '"')) == [[1, "yes"], [3, "yes"]]
+
+
+def test_rest_as_recommended_leaves_a_question_without_a_yes_or_no_recommendation_open():
+    # 3 has no rec and the set has no all_rec; 4's rec is not yes/no
+    assert _logic(f"rest({ITEMS!r}, {{}}, 'rec', null)".replace("'", '"')) == [[1, "yes"], [2, "no"], [5, "yes"]]
+
+
+def test_rest_yes_and_rest_no_fill_only_the_unanswered_and_never_overwrite_explain():
+    chosen = {"1": "explain", "4": "no"}
+    assert _logic(f"rest({ITEMS!r}, {chosen!r}, 'yes', null)".replace("'", '"')) == [[2, "yes"], [3, "yes"], [5, "yes"]]
+    assert _logic(f"rest({ITEMS!r}, {chosen!r}, 'no', null)".replace("'", '"')) == [[2, "no"], [3, "no"], [5, "no"]]
 
 
 def test_names_skips_a_directory_with_no_index(tmp_path, monkeypatch):
@@ -341,3 +381,24 @@ def test_readme_documents_the_app_and_its_icon():
     assert "sessionphone app build guide-trail" in text
     assert "sessionphone app list" in text
     assert "icon.png" in text
+
+
+OPT_ITEMS = [{"n": 1, "text": "which approach", "options": ["A", "B", "C"], "rec": "B"},
+             {"n": 2, "text": "voice", "options": ["Kokoro", "Qwen3"], "rec": "qwen3, it sounds best"},
+             {"n": 3, "text": "colour", "options": ["red", "blue"], "rec": "your call"},
+             {"n": 4, "text": "go?", "rec": "Yes"}]
+
+
+def test_named_choices_take_the_recommendation_among_them():
+    # exact (any case), else the option the rec text starts with; no match leaves it open
+    assert _logic(f"rest({OPT_ITEMS!r}, {{}}, 'rec', null)".replace("'", '"')) == [[1, "B"], [2, "Qwen3"], [4, "yes"]]
+
+
+def test_rest_yes_skips_items_whose_choices_are_not_yes_and_no():
+    assert _logic(f"rest({OPT_ITEMS!r}, {{}}, 'yes', null)".replace("'", '"')) == [[4, "yes"]]
+
+
+def test_the_page_offers_options_explain_and_a_free_text_answer():
+    html = QUESTIONS.read_text(encoding="utf-8")
+    assert "it.options" in html and '[...opts, "explain"]' in html
+    assert 'value: "text", text: t' in html
