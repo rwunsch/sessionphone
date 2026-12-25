@@ -557,6 +557,19 @@ def _drop_job(sd, lab: str, p: pathlib.Path) -> None:
         sd.remove(lab, pathlib.Path.home())
 
 
+def _word(sd) -> str:
+    """What SD calls the bot's job: the same words as job_word(), from the manager in hand."""
+    return "systemd user unit" if isinstance(sd, SystemdUser) else "scheduled task"
+
+
+def _how(sd, verb: str, lab: str = "") -> str:
+    """The command that does VERB to the bot's job, in this manager's words:
+    `systemctl --user VERB UNIT` on Linux, Task Scheduler's on Windows."""
+    if isinstance(sd, SystemdUser):
+        return f"systemctl --user {verb} {unit_name(lab)}".rstrip()
+    return f"Task Scheduler ({verb})"
+
+
 def _start_unit(sd: SystemdUser, j: dict, name: str, p: pathlib.Path) -> None:
     """install's last step on Linux: stop the old unit (a reinstall replaces
     it), write the new one, `enable --now` it, and check that it is loaded.
@@ -568,16 +581,16 @@ def _start_unit(sd: SystemdUser, j: dict, name: str, p: pathlib.Path) -> None:
         _write_unit(sd, job_spec(j, name), p)
         ran = sd.load(lab, pathlib.Path.home())
         if ran.rc != 0:
-            raise NotLoaded(f"{lab} is NOT loaded: systemctl --user enable --now {unit_name(lab)} "
+            raise NotLoaded(f"{lab} is NOT loaded: {_how(sd, 'enable --now', lab)} "
                             f"failed: {ran.words}.{again}")
         if not _unit_wait(sd, lab, loaded=True, wait_s=VERIFY_WAIT_S):
-            raise NotLoaded(f"{lab} is NOT loaded: systemctl --user enable --now answered 0, but "
-                            f"`systemctl --user status {unit_name(lab)}` does not find it running "
+            raise NotLoaded(f"{lab} is NOT loaded: {_how(sd, 'enable --now', lab)} answered 0, but "
+                            f"`{_how(sd, 'status', lab)}` does not find it running "
                             f"or enabled.{again}")
     except _Unreachable as exc:
         raise NotLoaded(f"{lab} is NOT loaded: {sd.unreachable_words(exc)}.{again}") from None
     except _ManagerFailed as exc:
-        raise NotLoaded(f"{lab} is NOT loaded: systemctl --user failed: {exc}.{again}") from None
+        raise NotLoaded(f"{lab} is NOT loaded: {_how(sd, 'start')} failed: {exc}.{again}") from None
 
 
 def carry_over(legacy_env: dict, new_env: dict) -> list[tuple[str, str, str | None]]:
@@ -837,15 +850,15 @@ def _retire_rival_unit(sd: SystemdUser, old: str, root) -> str:
             if not _unit_wait(sd, lab, loaded=False, wait_s=BOOTOUT_WAIT_S):
                 kept = f"its unit {p} is kept" if p.exists() else "it has no unit file"
                 raise RivalStillLoaded(
-                    f"bot {old}'s systemd user unit {lab} is still going: systemd lists it "
-                    f"{BOOTOUT_WAIT_S:g} s after `systemctl --user disable --now`, so the new job "
+                    f"bot {old}'s {_word(sd)} {lab} is still going: it is listed "
+                    f"{BOOTOUT_WAIT_S:g} s after `{_how(sd, 'disable --now')}`, so the new job "
                     f"was NOT started ({kept}). Re-run `{INSTALL} --replace {old}`: it is safe "
                     "to repeat.")
             acts.append("stopped")
         if p.exists():
             _drop_job(sd, lab, p)
             acts.append("unit removed")
-    return (f"replaced bot {old}, on the same root ({root}): systemd user unit {lab} "
+    return (f"replaced bot {old}, on the same root ({root}): {_word(sd)} {lab} "
             f"{', '.join(acts) if acts else 'was not installed'}")
 
 
@@ -1229,7 +1242,7 @@ def _uninstall_unit(sd: SystemdUser, name: str, force: bool) -> list[str]:
         if p.exists():
             _drop_job(sd, lab, p)
             acts.append("unit removed")
-    return [f"removed systemd user unit {lab} ({', '.join(acts)})"] if acts else []
+    return [f"removed {_word(sd)} {lab} ({', '.join(acts)})"] if acts else []
 
 
 def read_job(p: pathlib.Path) -> dict:

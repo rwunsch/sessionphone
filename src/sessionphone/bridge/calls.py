@@ -2698,8 +2698,8 @@ class CallSession:
                 break
         log(f"answer ready in {time.time()-t:.1f}s, {sum(1 for l in sdp.splitlines() if l.startswith('a=candidate'))} candidates")
         self.dir.mkdir(parents=True, exist_ok=True)
-        (self.dir / "offer.sdp").write_text(self.offer_sdp, encoding="utf-8")
-        (self.dir / "answer.sdp").write_text(sdp, encoding="utf-8")
+        (self.dir / "offer.sdp").write_text(self.offer_sdp, encoding="utf-8", newline="")
+        (self.dir / "answer.sdp").write_text(sdp, encoding="utf-8", newline="")
         # >>> call-id-accept
         # The SAME bug on the answering side, measured while this fix was
         # being written:
@@ -2825,7 +2825,7 @@ class CallSession:
                 break
         log(f"offer ready in {time.time()-t:.1f}s, {sum(1 for l in sdp.splitlines() if l.startswith('a=candidate'))} candidates")
         self.dir.mkdir(parents=True, exist_ok=True)
-        (self.dir / "offer.sdp").write_text(sdp, encoding="utf-8")
+        (self.dir / "offer.sdp").write_text(sdp, encoding="utf-8", newline="")
         chat = self.account.get_chat_by_id(self.chat_id)
         msg = await loop.run_in_executor(None, chat.place_outgoing_call, sdp, False)
         self.msg_id = msg.id
@@ -2836,7 +2836,7 @@ class CallSession:
 
     async def accepted(self, answer_sdp):
         log(f"ANSWERED msg {self.msg_id}")
-        (self.dir / "answer.sdp").write_text(answer_sdp, encoding="utf-8")
+        (self.dir / "answer.sdp").write_text(answer_sdp, encoding="utf-8", newline="")
         await self.pc.setRemoteDescription(RTCSessionDescription(sdp=answer_sdp, type="answer"))
 
     # ---- media
