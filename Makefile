@@ -39,6 +39,9 @@ check: lint test bridge  ## lint, test, then the bridge tests
 browser:  ## the web page in headless Chrome: scratch HTTPS localhost, virtual passkey, fake mic (tests/browser/run.sh)
 	@tests/browser/run.sh
 
+browser-apps:  ## the webxdc apps (Questions, Guide Trail) in headless Chrome at phone width, with a stand-in webxdc.js (tests/browser/apps.sh)
+	@tests/browser/apps.sh
+
 build:  ## wheel + sdist into dist/
 	@uv build
 
