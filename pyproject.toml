@@ -19,7 +19,7 @@ dependencies = [
     "deltachat-rpc-client>=2.61.0",
     "deltachat-rpc-server>=2.61.0",
     "segno>=1.6.6",
-    "sessionplatform>=0.1.0",
+    "sessionplatform>=0.2.0",
 ]
 
 [project.urls]
