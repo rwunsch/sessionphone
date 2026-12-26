@@ -54,7 +54,8 @@ _DC_PY="$_DC_HOME/.venv/bin/python"
 [ -x "$_DC_PY" ] || _DC_PY="$(dirname "${BASH_SOURCE[0]}")/python"
 [ -x "$_DC_PY" ] || _DC_PY="$(dirname "${BASH_SOURCE[0]}")/python.exe"   # a Windows venv's Scripts/
 # last: python3 on PATH; on Windows (Git Bash) a venv has python.exe and no python3
-[ -x "$_DC_PY" ] || case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) _DC_PY=python ;; *) _DC_PY=python3 ;; esac
+# ($OSTYPE, bash's own: msys in Git Bash, cygwin in Cygwin; no program is run)
+[ -x "$_DC_PY" ] || case "${OSTYPE:-}" in msys*|cygwin*) _DC_PY=python ;; *) _DC_PY=python3 ;; esac
 # dc_kept: dc_env.py's own answer for this shell, four lines: the bot
 # (dc_env.AGENT), where its name came from (dc_env.AGENT_FROM), the root
 # with no DC_ROOT (dc_env.ROOT: SESSIONPHONE_ROOT, else the one phone.json
