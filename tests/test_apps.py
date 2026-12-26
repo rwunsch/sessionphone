@@ -341,3 +341,13 @@ def test_readme_documents_the_app_and_its_icon():
     assert "sessionphone app build guide-trail" in text
     assert "sessionphone app list" in text
     assert "icon.png" in text
+
+
+def test_the_questions_app_offers_options_explain_and_a_text_answer():
+    html = QUESTIONS.read_text(encoding="utf-8")
+    # an item's own options replace Yes/No; every item can ask for an explanation or send words
+    assert "it.options" in html
+    assert 'answer(it, "explain")' in html
+    assert 'answer(it, "text", {text: w})' in html
+    # Yes/No to all only make sense when every item is a yes/no question
+    assert "some(it => Array.isArray(it.options)" in html

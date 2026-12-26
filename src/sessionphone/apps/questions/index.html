@@ -8,7 +8,9 @@ h1{font-size:18px;margin:0 0 4px} .sub{color:#aaa;font-size:13px;margin-bottom:1
 .q{border:1px solid #333;border-radius:10px;padding:10px;margin:10px 0}
 .q .t{font-weight:600} .q .r{color:#9cf;font-size:14px;margin:4px 0 8px}
 button{font:inherit;border:0;border-radius:8px;padding:9px 14px;margin:2px 6px 2px 0;background:#333;color:#eee}
-button.yes.on{background:#2a7a3a} button.no.on{background:#8a2c2c}
+button.on{background:#2a5a8a} button.yes.on{background:#2a7a3a} button.no.on{background:#8a2c2c}
+.say{display:flex;gap:6px;margin-top:6px} .say textarea{flex:1;font:inherit;background:#1c1c1c;color:#eee;border:1px solid #333;border-radius:8px;padding:6px;min-height:2.4em;resize:vertical}
+.said{color:#8f8;font-size:14px;margin-top:4px;white-space:pre-wrap}
 .all{position:sticky;bottom:0;background:#111;padding:10px 0;border-top:1px solid #333;margin-top:12px}
 .all button.rec{background:#2a5a8a} .sent{color:#8f8;font-size:14px;margin-top:6px} .empty{color:#aaa}
 </style></head><body>
@@ -19,12 +21,25 @@ button.yes.on{background:#2a7a3a} button.no.on{background:#8a2c2c}
   <div class="sent" id="sent"></div>
 </div>
 <script>
-// Questions come in a status update {kind:"questions-state", set, title, note, items:[{n, text, rec}]};
-// the newest one wins. Every tap goes back as {kind:"answer", set, n, value} or {kind:"answer-all", set, value}.
+// Questions come in a status update {kind:"questions-state", set, title, note, items:[{n, text, rec, options}]};
+// the newest one wins. An item without options is answered Yes or No. Every item also has Explain
+// and a text box with Send (discuss). Every tap goes back as {kind:"answer", set, n, value}:
+// value is "yes"/"no", one of the item's options, "explain", or "text" with the words in `text`.
+// "Yes/No to all" go back as {kind:"answer-all", set, value}; they show only when no item has options.
 // Payload strings reach the page through textContent only.
-let qs = null; const chosen = {};
+let qs = null; const chosen = {}; const typed = {};
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 function tap(payload, info) { window.webxdc.sendUpdate({payload}, info); }
+function choices(it) {
+  const o = Array.isArray(it.options) && it.options.length ? it.options.map(String) : null;
+  return o ? o.map(v => [v, v, ""]) : [["yes", "Yes", "yes"], ["no", "No", "no"]];
+}
+function answer(it, value, extra) {
+  chosen[it.n] = value;
+  const p = Object.assign({kind: "answer", set: qs.set, n: it.n, value}, extra || {});
+  tap(p, "Q" + it.n + ": " + (value === "text" ? "text" : value));
+  show();
+}
 function show() {
   const list = document.getElementById("list"); list.replaceChildren();
   document.getElementById("title").textContent = qs.title || "Questions";
@@ -32,14 +47,23 @@ function show() {
   for (const it of qs.items || []) {
     const box = el("div", "q"); box.append(el("div", "t", it.n + ". " + it.text));
     if (it.rec) box.append(el("div", "r", "Recommended: " + it.rec));
-    for (const v of ["yes", "no"]) {
-      const b = el("button", v + (chosen[it.n] === v ? " on" : ""), v === "yes" ? "Yes" : "No");
-      b.onclick = () => { chosen[it.n] = v; tap({kind: "answer", set: qs.set, n: it.n, value: v}, "Q" + it.n + ": " + v); show(); };
+    for (const [v, label, cls] of choices(it)) {
+      const b = el("button", (cls + (chosen[it.n] === v ? " on" : "")).trim(), label);
+      b.onclick = () => answer(it, v);
       box.append(b);
     }
+    const ex = el("button", chosen[it.n] === "explain" ? "on" : "", "Explain");
+    ex.onclick = () => answer(it, "explain");
+    box.append(ex);
+    const say = el("div", "say"); const ta = el("textarea"); ta.placeholder = "Discuss…";
+    const send = el("button", "", "Send");
+    send.onclick = () => { const w = ta.value.trim(); if (!w) return; typed[it.n] = w; answer(it, "text", {text: w}); };
+    say.append(ta, send); box.append(say);
+    if (chosen[it.n] === "text" && typed[it.n]) box.append(el("div", "said", "Sent: " + typed[it.n]));
     list.append(box);
   }
-  const all = document.getElementById("all"); all.hidden = !(qs.items || []).length;
+  const plain = (qs.items || []).length && !(qs.items || []).some(it => Array.isArray(it.options) && it.options.length);
+  document.getElementById("all").hidden = !plain;
   document.getElementById("yesall").textContent = qs.all_rec === "no" ? "Yes to all" : "Yes to all (recommended)";
   document.getElementById("noall").textContent = qs.all_rec === "no" ? "No to all (recommended)" : "No to all";
 }
@@ -53,8 +77,10 @@ document.getElementById("noall").onclick = () => all("no");
 window.webxdc.setUpdateListener(u => {
   const p = u.payload;
   if (!p || typeof p !== "object") return;
-  if (p.kind === "questions-state") { qs = p; for (const k in chosen) delete chosen[k]; show(); }
-  else if (qs && p.set === qs.set && p.kind === "answer" && u.serial) { chosen[p.n] = p.value; show(); }
+  if (p.kind === "questions-state") { qs = p; for (const k in chosen) delete chosen[k]; for (const k in typed) delete typed[k]; show(); }
+  else if (qs && p.set === qs.set && p.kind === "answer" && u.serial) {
+    chosen[p.n] = p.value; if (p.value === "text") typed[p.n] = String(p.text || ""); show();
+  }
   else if (qs && p.set === qs.set && p.kind === "answer-all") { for (const it of qs.items || []) chosen[it.n] = p.value; show(); }
 }, 0);
 </script>
