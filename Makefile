@@ -5,7 +5,7 @@ SHELL := /usr/bin/env bash
 BUMP ?= patch
 # every tracked *.sh, and every tracked file whose FIRST line is a sh/bash shebang
 SHELLSCRIPTS := $(shell { git ls-files -z | xargs -0 awk 'FNR==1 && /^\#!\/(usr\/bin\/env )?(ba)?sh/ {print FILENAME}'; git ls-files '*.sh'; } | sort -u)
-.PHONY: help install test test-vision bridge lint format check browser build pypi-dist changelog release push publish
+.PHONY: help install test test-vision bridge lint format check browser browser-apps build pypi-dist changelog release push publish
 
 help:  ## this list
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -38,6 +38,9 @@ check: lint test bridge  ## lint, test, then the bridge tests
 
 browser:  ## the web page in headless Chrome: scratch HTTPS localhost, virtual passkey, fake mic (tests/browser/run.sh)
 	@tests/browser/run.sh
+
+browser-apps:  ## the webxdc apps (Questions, Guide Trail) in headless Chrome at phone width, with a stand-in webxdc.js (tests/browser/apps.sh)
+	@tests/browser/apps.sh
 
 build:  ## wheel + sdist into dist/
 	@uv build
